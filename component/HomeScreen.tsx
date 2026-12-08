@@ -9,7 +9,7 @@ import {
   saveVaultItem,
   subscribeToVaultItems,
 } from './Core/Storage';
-import Ionicons from '@expo/vector-icons/Ionicons';
+import { Ionicons } from '@react-native-vector-icons/ionicons';
 import globalStyles from './Core/GlobalStyles';
 import analytics from '@react-native-firebase/analytics';
 import { EdgeInsets, useSafeAreaInsets } from 'react-native-safe-area-context';

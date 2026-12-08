@@ -5,11 +5,6 @@
   "orientation": "portrait",
   "icon": "./assets/icon.png",
   "userInterfaceStyle": "light",
-  "splash": {
-    "image": "./assets/splash.png",
-    "resizeMode": "contain",
-    "backgroundColor": "#ffffff"
-  },
   "scheme": "alist",
   "assetBundlePatterns": ["**/*"],
   "plugins": [
@@ -18,6 +13,14 @@
       {
         "configureAndroidBackup": true,
         "faceIDPermission": "Allow $(PRODUCT_NAME) to access your Face ID biometric data."
+      }
+    ],
+    [
+      "expo-splash-screen",
+      {
+        "image": "./assets/splash.png",
+        "resizeMode": "contain",
+        "backgroundColor": "#ffffff"
       }
     ],
     ["expo-apple-authentication"],
@@ -31,8 +34,7 @@
       "expo-build-properties",
       {
         "ios": {
-          "useFrameworks": "static",
-          "buildReactNativeFromSource": true
+          "useFrameworks": "static"
         }
       }
     ],

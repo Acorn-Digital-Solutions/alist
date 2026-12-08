@@ -11,11 +11,11 @@ jest.mock('expo-clipboard', () => ({
 }));
 
 // Mock Ionicons before importing App
-jest.mock('@expo/vector-icons/Ionicons', () => {
-  return function MockIonicons() {
+jest.mock('@react-native-vector-icons/ionicons', () => ({
+  Ionicons: function MockIonicons() {
     return null;
-  };
-});
+  },
+}));
 
 // Mock React Navigation
 jest.mock('@react-navigation/native', () => ({

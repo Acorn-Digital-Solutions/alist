@@ -6,7 +6,8 @@
     "!component/**/__tests__/**",
     "!component/**/*.test.{ts,tsx}",
     "!component/**/*.spec.{ts,tsx}",
-    "!component/**/index.ts"
+    "!component/**/index.ts",
+    "!component/Core/MockFirestore.ts"
   ],
   "testRunner": "jest",
   "jest": {

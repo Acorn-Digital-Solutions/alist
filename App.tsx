@@ -4,7 +4,7 @@ import HomeScreen from './component/HomeScreen';
 import ProfileScreen from './component/ProfileScreen';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import Ionicons from '@expo/vector-icons/Ionicons';
+import { Ionicons } from '@react-native-vector-icons/ionicons';
 import LoginScreen, { LoginScreenProperties } from './component/Login/LoginScreen';
 import auth, { FirebaseAuthTypes } from '@react-native-firebase/auth';
 import { SafeAreaProvider } from 'react-native-safe-area-context';

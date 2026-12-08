@@ -8,12 +8,12 @@ jest.mock('expo-clipboard', () => ({
 }));
 
 // Mock Ionicons
-jest.mock('@expo/vector-icons/Ionicons', () => {
+jest.mock('@react-native-vector-icons/ionicons', () => ({
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  return function MockIonicons(props: any) {
+  Ionicons: function MockIonicons(props: any) {
     return null;
-  };
-});
+  },
+}));
 
 import * as Clipboard from 'expo-clipboard';
 import { AListItemComponent } from '../AListItemComponent';

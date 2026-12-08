@@ -12,7 +12,6 @@ import {
 } from './DataModel';
 import firestore from '@react-native-firebase/firestore';
 import * as Device from 'expo-device';
-import { EXPO_PUBLIC_FIREBASE_EMULATOR } from '@env';
 import auth from '@react-native-firebase/auth';
 import { Platform } from 'react-native';
 import { validateUserSettings, validateVaultItemDocument, validateVaultProfile } from './Contracts';
@@ -143,7 +142,7 @@ function createFirestoreClient(): StorageFirestore {
   const client = firestore() as StorageFirestore;
   void configureOfflineCache(client);
   if (
-    shouldUseFirebaseEmulator(EXPO_PUBLIC_FIREBASE_EMULATOR, Device.isDevice) &&
+    shouldUseFirebaseEmulator(process.env.EXPO_PUBLIC_FIREBASE_EMULATOR, Device.isDevice) &&
     client.useEmulator
   ) {
     console.debug('Connecting to firebase emulator');

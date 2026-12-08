@@ -23,11 +23,11 @@ jest.mock('../Core/GlobalStyles', () => ({
   },
 }));
 
-jest.mock('@expo/vector-icons/Ionicons', () => {
-  return function MockIcon() {
+jest.mock('@react-native-vector-icons/ionicons', () => ({
+  Ionicons: function MockIcon() {
     return null;
-  };
-});
+  },
+}));
 
 jest.mock('expo-clipboard', () => ({
   __esModule: true,

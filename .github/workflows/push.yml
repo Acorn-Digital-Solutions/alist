@@ -65,10 +65,36 @@ jobs:
 
   # ── Phase 2: Deep checks (gated on Phase 1) ──────────────
 
+  static-analysis:
+    name: "Architecture (dependency-cruiser)"
+    runs-on: ubuntu-latest
+    needs: [type-check, lint, unit-tests]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/setup-env
+        with:
+          expo-token: ${{ secrets.EXPO_TOKEN }}
+      - name: Run dependency-cruiser
+        run: npm run deps:check
+
+  contract-tests:
+    name: "Contract Tests"
+    runs-on: ubuntu-latest
+    needs: [type-check, lint, unit-tests]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/setup-env
+        with:
+          expo-token: ${{ secrets.EXPO_TOKEN }}
+      - name: Run contract tests
+        run: npm run test:contracts -- --watchAll=false
+
+  # Phase 3 - Mutation Testing
+
   mutation-test:
     name: "Mutation Testing"
     runs-on: ubuntu-latest
-    needs: [type-check, lint, unit-tests]
+    needs: [contract-tests, static-analysis]
     steps:
       - uses: actions/checkout@v6
       - uses: ./.github/actions/setup-env
@@ -140,36 +166,12 @@ jobs:
               });
             }
 
-  static-analysis:
-    name: "Architecture (dependency-cruiser)"
-    runs-on: ubuntu-latest
-    needs: [type-check, lint, unit-tests]
-    steps:
-      - uses: actions/checkout@v6
-      - uses: ./.github/actions/setup-env
-        with:
-          expo-token: ${{ secrets.EXPO_TOKEN }}
-      - name: Run dependency-cruiser
-        run: npm run deps:check
-
-  contract-tests:
-    name: "Contract Tests"
-    runs-on: ubuntu-latest
-    needs: [type-check, lint, unit-tests]
-    steps:
-      - uses: actions/checkout@v6
-      - uses: ./.github/actions/setup-env
-        with:
-          expo-token: ${{ secrets.EXPO_TOKEN }}
-      - name: Run contract tests
-        run: npm run test:contracts -- --watchAll=false
-
-  # ── Phase 3: Real user simulation (gated on Phase 2) ─────
+  # ── Phase 4: Real user simulation (gated on Phase 3)
 
   e2e-test:
     name: "E2E Tests (Maestro)"
     runs-on: ubuntu-latest
-    needs: [mutation-test, static-analysis, contract-tests]
+    needs: [mutation-test]
     if: github.ref == 'refs/heads/master'
     steps:
       - uses: actions/checkout@v6
