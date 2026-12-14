@@ -24,7 +24,7 @@
     "test": "jest",
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",
-    "test:contracts": "jest --testPathPattern='Contracts\\.test'",
+    "test:contracts": "jest --testPathPatterns='Contracts\\.test'",
     "test:rules": "npx jest --config jest.rules.config.cjs --runInBand",
     "test:mutate": "npx stryker run --ignoreStatic",
     "deps:check": "depcruise --config .dependency-cruiser.cjs component App.tsx",
