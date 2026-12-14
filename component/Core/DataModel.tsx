@@ -188,8 +188,9 @@ export type MigrationReport = {
 
 /**
  * One raw legacy source for the migration job: a Firestore document
- * as returned by `doc.data()`, or an AsyncStorage entry as a raw
- * string. Deliberately unvalidated — validation happens in the job.
+ * as returned by `doc.data()`, or an AsyncStorage entry as stored —
+ * with a base64 envelope decoded when present. Deliberately
+ * unvalidated — validation happens in the job.
  */
 export type LegacySourceKind = 'firestore' | 'local';
 

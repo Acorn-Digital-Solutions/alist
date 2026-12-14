@@ -294,10 +294,6 @@ export async function migrateLegacyItems(
     return report;
   }
 
-  // The vault listing backs `migratedFrom` dedupe and is read
-  // first, so sources already in the vault count as migrated even
-  // when this device holds no legacy keys. If it cannot be read,
-  // writing could duplicate items, so everything stays pending.
   let alreadyMigrated: Set<string>;
   try {
     const { documents } = await deps.listVaultItemDocuments();
@@ -311,11 +307,6 @@ export async function migrateLegacyItems(
     return report;
   }
 
-  // The key check only gates RSA decryption, per item, inside
-  // migrateOneSource. A key check that throws is transient: sources
-  // already in the vault still count as migrated, and the rest stay
-  // pending for a later run. A definitive "no keys" is not an error
-  // and does not make everything pending.
   let hasKeys: boolean | null;
   try {
     hasKeys = await deps.hasLegacyKeys();
@@ -336,9 +327,6 @@ export async function migrateLegacyItems(
   const migratedThisRun = new Set<string>();
   for (const source of sources) {
     if (alreadyMigrated.has(source.sourceId)) {
-      // Already in the vault from an earlier run: retry removing
-      // the remnant (guarded by the remover against concurrent
-      // edits), then count it migrated either way.
       await removeRemnant(source, deps);
       report.migrated += 1;
       continue;

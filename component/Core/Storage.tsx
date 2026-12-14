@@ -14,8 +14,19 @@ import firestore from '@react-native-firebase/firestore';
 import * as Device from 'expo-device';
 import auth from '@react-native-firebase/auth';
 import { Platform } from 'react-native';
-import { validateUserSettings, validateVaultItemDocument, validateVaultProfile } from './Contracts';
-import { decryptVaultItem, encryptVaultItem, newItemId, VAULT_KEY_LENGTH } from './VaultCrypto';
+import {
+  isBase64Encoded,
+  validateUserSettings,
+  validateVaultItemDocument,
+  validateVaultProfile,
+} from './Contracts';
+import {
+  base64ToBytes,
+  decryptVaultItem,
+  encryptVaultItem,
+  newItemId,
+  VAULT_KEY_LENGTH,
+} from './VaultCrypto';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 type FirestoreDocData = Record<string, unknown>;
@@ -75,13 +86,6 @@ export type StorageFirestore = {
   useEmulator?: (host: string, port: number) => void;
   settings?: (settings: { persistence?: boolean; cacheSizeBytes?: number }) => Promise<void>;
 };
-
-// ── Offline persistent cache ──────────────────────────────────────────────
-// The SDK's offline cache is the only offline mechanism. It is requested
-// before any other Firestore use, as the SDK requires settings to be set
-// first. Whether it actually took effect is observable through
-// isOfflineCacheEnabled; on-device behaviour is not verified by unit
-// tests (see the Step 7 manual gate in the action plan).
 
 const offlineCacheResults = new WeakMap<object, boolean>();
 const offlineCacheAttempts = new WeakSet<object>();
@@ -173,11 +177,6 @@ export function resetFirestoreClientForTesting() {
   firestoreClient = createFirestoreClient();
 }
 
-// ── Vault profiles (schema v2) ────────────────────────────────────────────
-// The profile holds KDF parameters, a password verifier, and wrapped key
-// material only — never a master password or a cleartext key. A malformed
-// stored profile fails closed by throwing; it is never guessed at.
-
 export async function getVaultProfile(userId: string): Promise<VaultProfile | null> {
   if (!userId) {
     return null;
@@ -197,14 +196,6 @@ export async function saveVaultProfile(profile: VaultProfile): Promise<void> {
   const validated = validateVaultProfile(profile);
   await getFirestoreClient().collection('VaultProfiles').doc(validated.userId).set(validated);
 }
-
-// ── Auto-lock preference (per device, non-sensitive) ───────────────────────
-// A boolean only; it never holds a key or a password. It is stored
-// locally, not in Firestore, because it gates the remembered unlock
-// on this device: a remembered copy must never be used on a device
-// whose own preference is on, even if the copy still exists in the
-// shared profile. The key deliberately does not start with `_ali_`,
-// so the legacy migration never treats it as legacy data.
 
 function autoLockPreferenceKey(userId: string): string {
   return `alist:autoLockEnabled:${userId}`;
@@ -231,12 +222,6 @@ export async function saveAutoLockEnabled(userId: string, enabled: boolean): Pro
   }
   await AsyncStorage.setItem(autoLockPreferenceKey(userId), enabled ? 'true' : 'false');
 }
-
-// ── Vault items (schema v2) ───────────────────────────────────────────────
-// Vault reads and writes require the in-memory vault key held by the
-// vault provider; without it they fail closed. Each document is
-// fault-isolated: one undecryptable or malformed document is
-// quarantined and the rest of the vault still loads.
 
 export class VaultLockedError extends Error {
   constructor(message = 'The vault is locked') {
@@ -575,11 +560,14 @@ export async function createUserSettings(userId: string): Promise<UserSettings> 
 }
 
 // ── Legacy migration sources (Step 10, read-only) ───────────────────────
-// These readers return legacy material RAW — unvalidated Firestore
-// document data and unparsed AsyncStorage strings. Validation,
-// ownership, and decryption all happen in the migration job, so a
-// malformed entry here can never crash the listing or hide the rest.
-// Nothing here writes, deletes, or modifies any source.
+// These readers return legacy material unvalidated: Firestore document
+// data as returned, AsyncStorage entries as strings. A local entry
+// stored base64-encoded is decoded when it is base64-shaped and valid
+// UTF-8, and left as stored otherwise — an encoding check, never a
+// decrypt attempt. Validation, ownership, and decryption all happen in
+// the migration job, so a malformed entry here can never crash the
+// listing or hide the rest. Nothing here writes, deletes, or modifies
+// any source.
 
 /** Raw documents from the legacy "Items" collection for a user. */
 export async function listLegacyFirestoreSources(userId: string): Promise<LegacySourceItem[]> {
@@ -594,14 +582,26 @@ export async function listLegacyFirestoreSources(userId: string): Promise<Legacy
   }));
 }
 
-/** Raw `_ali_`-prefixed AsyncStorage entries (any owner, any shape). */
+function normalizeLegacyLocalRecord(raw: string | null): string | null {
+  if (!raw || !isBase64Encoded(raw)) {
+    return raw;
+  }
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(base64ToBytes(raw));
+  } catch {
+    return raw;
+  }
+}
+
+/** `_ali_`-prefixed AsyncStorage entries (any owner, any shape). */
 export async function listLegacyLocalSources(): Promise<LegacySourceItem[]> {
   const keys = await AsyncStorage.getAllKeys();
   const entries = await AsyncStorage.multiGet(keys.filter((k) => k.startsWith('_ali_')));
+
   return entries.map(([key, raw]) => ({
     sourceId: key,
     kind: 'local' as const,
-    record: raw,
+    record: normalizeLegacyLocalRecord(raw),
   }));
 }
 
@@ -649,7 +649,13 @@ export async function removeLegacySource(source: LegacySourceItem): Promise<void
   }
   const entries = await AsyncStorage.multiGet([source.sourceId]);
   const current = entries[0]?.[1] ?? null;
-  if (current === null || typeof source.record !== 'string' || current !== source.record) {
+  // Compare normalized: the listed record may be the decoded form of
+  // a base64-encoded stored value.
+  if (
+    current === null ||
+    typeof source.record !== 'string' ||
+    normalizeLegacyLocalRecord(current) !== source.record
+  ) {
     return;
   }
   await AsyncStorage.removeItem(source.sourceId);

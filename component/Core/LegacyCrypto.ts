@@ -93,14 +93,6 @@ export async function generateAndStoreKeys(testing: boolean = false): Promise<Ke
   return { public: publicPem, private: privatePem };
 }
 
-/**
- * Whether this device holds the legacy RSA private key, checked
- * WITHOUT generating a key pair. A device without the key is not
- * the originating device and must not attempt legacy decryption:
- * generating keys here would only produce undecryptable noise and
- * falsely claim originating status. Test keys set by
- * generateAndStoreKeys(true) count as present.
- */
 export async function hasLegacyKeyPair(): Promise<boolean> {
   if (PRIVATE_TEST_KEY) {
     return true;

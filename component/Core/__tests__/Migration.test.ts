@@ -109,6 +109,43 @@ describe('runMigration integration: old RSA encryption to the vault', () => {
     const afterRerun = await getVaultItems(USER_ID, vaultKey);
     expect(afterRerun.items).toHaveLength(2);
   });
+
+  it('migrates a base64-encoded local entry through the real readers', async () => {
+    // The old app stored some `_ali_` entries base64-encoded (never
+    // encrypted). The listing decodes the envelope, the job migrates
+    // the item, and the guarded remover deletes the encoded remnant.
+    const decoded = JSON.stringify({
+      name: 'local-enc',
+      value: 'enc-value',
+      timestamp: 100,
+      userId: USER_ID,
+    });
+    const envelope = Buffer.from(decoded, 'utf8').toString('base64');
+    (AsyncStorage.getAllKeys as jest.Mock).mockResolvedValue(['_ali_enc']);
+    (AsyncStorage.multiGet as jest.Mock).mockImplementation(async (keys: string[]) =>
+      keys.map((key) => [key, envelope])
+    );
+
+    const report = await runMigration(USER_ID, vaultKey);
+
+    expect(report).toEqual({
+      legacyTotal: 1,
+      migrated: 1,
+      quarantined: 0,
+      pending: 0,
+      quarantinedItems: [],
+    });
+    const { items } = await getVaultItems(USER_ID, vaultKey);
+    expect(items.map((item) => [item.name, item.value])).toEqual([['local-enc', 'enc-value']]);
+    expect(AsyncStorage.removeItem).toHaveBeenCalledWith('_ali_enc');
+
+    // A rerun after the remnant is gone lists nothing and migrates
+    // nothing twice (the mock key store now drops the deleted key).
+    (AsyncStorage.getAllKeys as jest.Mock).mockResolvedValue([]);
+    const rerun = await runMigration(USER_ID, vaultKey);
+    expect(rerun.legacyTotal).toBe(0);
+    expect(rerun.migrated).toBe(0);
+  });
 });
 
 describe('migrateLegacyItems with a fake store', () => {
@@ -408,6 +445,20 @@ describe('migrateLegacyItems with a fake store', () => {
     expect([...store.values()].map((doc) => decryptVaultItem(vaultKey, doc).value)).toEqual([
       stored,
     ]);
+  });
+
+  it('treats a base64 envelope passed straight to the job as malformed, not plaintext', async () => {
+    // The job itself never decodes envelopes: decoding happens in the
+    // Storage listing. An undecodable-input guard for the raw form.
+    const envelope = Buffer.from(
+      JSON.stringify({ name: 'local-enc', value: 'enc-value', timestamp: 100, userId: USER_ID }),
+      'utf8'
+    ).toString('base64');
+    const { deps } = makeFakeDeps([localSource('_ali_enc', envelope)]);
+    const report = await migrateLegacyItems(USER_ID, vaultKey, deps);
+    expect(report.quarantined).toBe(1);
+    expect(report.quarantinedItems[0]?.reason).toBe('malformed-legacy-entry');
+    assertAccounting(report);
   });
 
   it('still treats a long flag-less base64-shaped value as RSA ciphertext', async () => {

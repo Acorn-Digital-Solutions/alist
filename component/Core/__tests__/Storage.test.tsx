@@ -9,6 +9,7 @@ import {
   getVaultItems,
   getVaultProfile,
   isOfflineCacheEnabled,
+  listLegacyLocalSources,
   listLegacySources,
   listVaultItemDocuments,
   mergeVaultSnapshot,
@@ -566,6 +567,39 @@ describe('Storage', () => {
       const untouched = await mockFirestore.collection('Items').doc('u1_legacy').get();
       expect(untouched.data()).toEqual(legacyDoc);
     });
+
+    it('decodes a base64-encoded local entry that holds valid UTF-8', async () => {
+      const decoded = JSON.stringify({ name: 'local', value: 'v', timestamp: 1 });
+      const encoded = Buffer.from(decoded, 'utf8').toString('base64');
+      (AsyncStorage.getAllKeys as jest.Mock).mockResolvedValue(['_ali_enc']);
+      (AsyncStorage.multiGet as jest.Mock).mockResolvedValue([['_ali_enc', encoded]]);
+
+      const sources = await listLegacyLocalSources();
+
+      expect(sources).toEqual([{ sourceId: '_ali_enc', kind: 'local', record: decoded }]);
+      expect(AsyncStorage.multiRemove).not.toHaveBeenCalled();
+      expect(AsyncStorage.setItem).not.toHaveBeenCalled();
+    });
+
+    it('leaves a base64-shaped local entry as stored when it is not valid UTF-8', async () => {
+      const raw = Buffer.from([0xff, 0xfe, 0xfd]).toString('base64');
+      (AsyncStorage.getAllKeys as jest.Mock).mockResolvedValue(['_ali_bin']);
+      (AsyncStorage.multiGet as jest.Mock).mockResolvedValue([['_ali_bin', raw]]);
+
+      const sources = await listLegacyLocalSources();
+
+      expect(sources).toEqual([{ sourceId: '_ali_bin', kind: 'local', record: raw }]);
+    });
+
+    it('leaves a plain JSON local entry untouched', async () => {
+      const raw = JSON.stringify({ name: 'local', value: 'v', timestamp: 1 });
+      (AsyncStorage.getAllKeys as jest.Mock).mockResolvedValue(['_ali_plain']);
+      (AsyncStorage.multiGet as jest.Mock).mockResolvedValue([['_ali_plain', raw]]);
+
+      const sources = await listLegacyLocalSources();
+
+      expect(sources).toEqual([{ sourceId: '_ali_plain', kind: 'local', record: raw }]);
+    });
   });
 
   describe('removeLegacySource', () => {
@@ -610,6 +644,25 @@ describe('Storage', () => {
         ['_ali_local', JSON.stringify({ name: 'local', value: 'changed', timestamp: 1 })],
       ]);
       await removeLegacySource({ sourceId: '_ali_local', kind: 'local', record: raw });
+      expect(AsyncStorage.removeItem).not.toHaveBeenCalled();
+    });
+
+    it('removes a base64-stored local remnant listed in decoded form', async () => {
+      const decoded = JSON.stringify({ name: 'local', value: 'v', timestamp: 1 });
+      const encoded = Buffer.from(decoded, 'utf8').toString('base64');
+      (AsyncStorage.multiGet as jest.Mock).mockResolvedValue([['_ali_enc', encoded]]);
+      await removeLegacySource({ sourceId: '_ali_enc', kind: 'local', record: decoded });
+      expect(AsyncStorage.removeItem).toHaveBeenCalledWith('_ali_enc');
+    });
+
+    it('leaves a base64-stored local entry whose content changed since listing', async () => {
+      const decoded = JSON.stringify({ name: 'local', value: 'v', timestamp: 1 });
+      const other = Buffer.from(
+        JSON.stringify({ name: 'local', value: 'other', timestamp: 1 }),
+        'utf8'
+      ).toString('base64');
+      (AsyncStorage.multiGet as jest.Mock).mockResolvedValue([['_ali_enc', other]]);
+      await removeLegacySource({ sourceId: '_ali_enc', kind: 'local', record: decoded });
       expect(AsyncStorage.removeItem).not.toHaveBeenCalled();
     });
 
