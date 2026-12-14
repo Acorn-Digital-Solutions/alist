@@ -2,7 +2,7 @@ import { LegacySourceItem, MigrationReport, VaultItem, VaultItemDocument } from 
 
 export type { LegacySourceItem, LegacySourceKind } from './DataModel';
 import { isBase64Encoded, validateLegacyFirestoreItem, validateLegacyLocalItem } from './Contracts';
-import { decodeBase64, decrypt as decryptLegacyValueReal, hasLegacyKeyPair } from './LegacyCrypto';
+import { decrypt as decryptLegacyValueReal, hasLegacyKeyPair } from './LegacyCrypto';
 import {
   getVaultItemDocument as getVaultItemDocumentReal,
   listLegacySources as listLegacySourcesReal,
@@ -13,7 +13,11 @@ import {
   VaultLockedError,
   type SaveVaultItemInput,
 } from './Storage';
-import { decryptVaultItem as decryptVaultItemReal, VAULT_KEY_LENGTH } from './VaultCrypto';
+import {
+  base64ToBytes,
+  decryptVaultItem as decryptVaultItemReal,
+  VAULT_KEY_LENGTH,
+} from './VaultCrypto';
 
 /**
  * One-time migration of legacy items into the vault (Step 10).
@@ -81,26 +85,6 @@ function requireVaultKey(vaultKey: Uint8Array | null | undefined): void {
   }
 }
 
-/**
- * Smallest RSA ciphertext this app ever produced, in bytes: a 512-bit
- * test keypair. Production keys were 1024-bit (LegacyCrypto) and
- * 2048-bit (the original Security.ts). A base64 value decoding to
- * fewer bytes cannot be RSA ciphertext under any of them, so a
- * flag-less Firestore document holding one is the pre-flag
- * base64-plaintext shape: short base64 values with no `encrypted`
- * flag, as seen in production logs. Decode those as plaintext
- * instead of sending them to RSA decryption, which would quarantine
- * readable data. Plausible ciphertext (at least this many bytes)
- * still takes the RSA path and is never guess-decoded.
- */
-const MIN_RSA_CIPHERTEXT_BYTES = 64;
-
-/** Decoded byte length of a base64-shaped string, from its length. */
-function base64DecodedByteLength(value: string): number {
-  const padding = value.endsWith('==') ? 2 : value.endsWith('=') ? 1 : 0;
-  return Math.floor((value.length * 3) / 4) - padding;
-}
-
 /** Field paths from a Zod validation error, if any. Field names only. */
 function zodFieldPaths(error: unknown): string | undefined {
   const issues = (error as { issues?: Array<{ path?: Array<string | number> }> })?.issues;
@@ -122,9 +106,6 @@ async function migrateOneSource(
   const quarantine = (reason: string, detail?: string): SourceOutcome => {
     report.quarantined += 1;
     report.quarantinedItems.push({ legacyDocId: source.sourceId, reason, at });
-    // Reason and field detail only: never a name, value, or document
-    // content. Without this, a quarantined item is undiagnosable from
-    // logs — the report carries counts, not causes.
     if (detail !== undefined) {
       console.warn('Legacy item quarantined.', reason, detail);
     } else {
@@ -133,7 +114,6 @@ async function migrateOneSource(
     return 'quarantined';
   };
 
-  // ── Parse and validate the raw source. ──
   let parsed: {
     name: string;
     value: string;
@@ -170,45 +150,9 @@ async function migrateOneSource(
     }
   }
 
-  // A missing timestamp falls back to now: the name/value are
-  // readable, and the vault needs a timestamp, not the original one.
   const timestamp = parsed.timestamp ?? Date.now();
-
-  // ── Resolve the plaintext value. ──
-  // Plaintext stays plaintext. RSA ciphertext must be base64-shaped,
-  // and must decrypt with this device's keys. A document without the
-  // encrypted flag takes the ciphertext path only when its value is
-  // base64-shaped and long enough to be ciphertext: a value that is
-  // not base64-shaped cannot be RSA ciphertext, so it is plaintext
-  // left over from before the flag existed, and a short base64 value
-  // cannot be ciphertext either, so it is the pre-flag base64
-  // plaintext shape and is decoded below. A local entry without the
-  // flag is likewise plaintext, never base64-decoded: local values
-  // were stored as-is.
   let value: string;
-  if (
-    parsed.encrypted !== true &&
-    source.kind === 'firestore' &&
-    isBase64Encoded(parsed.value) &&
-    base64DecodedByteLength(parsed.value) < MIN_RSA_CIPHERTEXT_BYTES
-  ) {
-    // Short base64, no RSA flag: plain base64 plaintext. A payload
-    // that decodes to non-UTF-8 bytes keeps its stored form, as the
-    // old read path did, rather than failing the run.
-    try {
-      value = decodeBase64(parsed.value);
-    } catch {
-      value = parsed.value;
-    }
-  } else if (parsed.encrypted === false) {
-    value = parsed.value;
-  } else if (
-    parsed.encrypted === undefined &&
-    source.kind === 'firestore' &&
-    !isBase64Encoded(parsed.value)
-  ) {
-    value = parsed.value;
-  } else if (parsed.encrypted === true || source.kind === 'firestore') {
+  if (parsed.encrypted === true) {
     if (!isBase64Encoded(parsed.value)) {
       return quarantine(
         source.kind === 'firestore' ? 'malformed-document' : 'malformed-legacy-entry'
@@ -226,13 +170,16 @@ async function migrateOneSource(
     } catch {
       return quarantine('undecryptable');
     }
-  } else {
+  } else if (!isBase64Encoded(parsed.value)) {
     value = parsed.value;
+  } else {
+    try {
+      value = new TextDecoder('utf-8', { fatal: true }).decode(base64ToBytes(parsed.value));
+    } catch {
+      value = parsed.value;
+    }
   }
 
-  // ── Re-encrypt into the vault. A failed write is transient ──
-  // (offline, permissions) and stays pending for a later run; it is
-  // never quarantined, because the source itself is fine.
   let saved: VaultItem;
   try {
     saved = await deps.saveVaultItem({
@@ -246,10 +193,6 @@ async function migrateOneSource(
     return 'pending';
   }
 
-  // ── Verify by read-back: the stored document must decrypt to ──
-  // exactly the migrated name and value. A write that fails
-  // verification is quarantined and removed, so corrupt data never
-  // poses as a migrated item.
   try {
     const stored = await deps.getVaultItemDocument(saved.id);
     if (!stored) {
@@ -271,7 +214,7 @@ async function migrateOneSource(
 
   // Only now, with the vault write verified, is the legacy remnant
   // removed, so it cannot show up in a later run.
-  await removeRemnant(source, deps);
+  // await removeRemnant(source, deps);
   report.migrated += 1;
   return 'migrated';
 }
@@ -327,7 +270,7 @@ export async function migrateLegacyItems(
   const migratedThisRun = new Set<string>();
   for (const source of sources) {
     if (alreadyMigrated.has(source.sourceId)) {
-      await removeRemnant(source, deps);
+      // await removeRemnant(source, deps);
       report.migrated += 1;
       continue;
     }

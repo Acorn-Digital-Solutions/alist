@@ -559,16 +559,6 @@ export async function createUserSettings(userId: string): Promise<UserSettings> 
     .then(() => validated);
 }
 
-// ── Legacy migration sources (Step 10, read-only) ───────────────────────
-// These readers return legacy material unvalidated: Firestore document
-// data as returned, AsyncStorage entries as strings. A local entry
-// stored base64-encoded is decoded when it is base64-shaped and valid
-// UTF-8, and left as stored otherwise — an encoding check, never a
-// decrypt attempt. Validation, ownership, and decryption all happen in
-// the migration job, so a malformed entry here can never crash the
-// listing or hide the rest. Nothing here writes, deletes, or modifies
-// any source.
-
 /** Raw documents from the legacy "Items" collection for a user. */
 export async function listLegacyFirestoreSources(userId: string): Promise<LegacySourceItem[]> {
   const querySnapshot = await getFirestoreClient()
