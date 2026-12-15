@@ -25,6 +25,7 @@ export type AListItem = {
   timestamp: number;
   userId?: string;
   encrypted?: boolean;
+  serachIndex?: Array<string>;
 };
 
 // ── Vault (schema v2) ─────────────────────────────────────────────────────
@@ -197,5 +198,5 @@ export type LegacySourceKind = 'firestore' | 'local';
 export type LegacySourceItem = {
   sourceId: string;
   kind: LegacySourceKind;
-  record: unknown;
+  record: AListItem;
 };

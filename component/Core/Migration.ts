@@ -1,7 +1,7 @@
 import { LegacySourceItem, MigrationReport, VaultItem, VaultItemDocument } from './DataModel';
 
 export type { LegacySourceItem, LegacySourceKind } from './DataModel';
-import { isBase64Encoded, validateLegacyFirestoreItem, validateLegacyLocalItem } from './Contracts';
+import { isBase64Encoded, validateLegacyItem } from './Contracts';
 import { decrypt as decryptLegacyValueReal, hasLegacyKeyPair } from './LegacyCrypto';
 import {
   getVaultItemDocument as getVaultItemDocumentReal,
@@ -103,17 +103,6 @@ async function migrateOneSource(
   hasKeys: boolean
 ): Promise<SourceOutcome> {
   const at = Date.now();
-  const quarantine = (reason: string, detail?: string): SourceOutcome => {
-    report.quarantined += 1;
-    report.quarantinedItems.push({ legacyDocId: source.sourceId, reason, at });
-    if (detail !== undefined) {
-      console.warn('Legacy item quarantined.', reason, detail);
-    } else {
-      console.warn('Legacy item quarantined.', reason);
-    }
-    return 'quarantined';
-  };
-
   let parsed: {
     name: string;
     value: string;
@@ -121,63 +110,15 @@ async function migrateOneSource(
     userId?: string | undefined;
     encrypted?: boolean | undefined;
   };
-  if (source.kind === 'firestore') {
-    try {
-      parsed = validateLegacyFirestoreItem(source.record);
-    } catch (error) {
-      return quarantine('malformed-document', zodFieldPaths(error));
-    }
-    if (parsed.userId !== userId) {
-      return quarantine('owner-mismatch');
-    }
-  } else {
-    if (typeof source.record !== 'string') {
-      return quarantine('malformed-legacy-entry', 'not-a-string');
-    }
-    let decoded: unknown;
-    try {
-      decoded = JSON.parse(source.record);
-    } catch {
-      return quarantine('malformed-legacy-entry', 'invalid-json');
-    }
-    try {
-      parsed = validateLegacyLocalItem(decoded);
-    } catch (error) {
-      return quarantine('malformed-legacy-entry', zodFieldPaths(error));
-    }
-    if (parsed.userId !== undefined && parsed.userId !== userId) {
-      return quarantine('owner-mismatch');
-    }
-  }
-
+  parsed = validateLegacyItem(source.record);
   const timestamp = parsed.timestamp ?? Date.now();
   let value: string;
-  if (parsed.encrypted === true) {
-    if (!isBase64Encoded(parsed.value)) {
-      return quarantine(
-        source.kind === 'firestore' ? 'malformed-document' : 'malformed-legacy-entry'
-      );
-    }
-    if (!hasKeys) {
-      // This device cannot decrypt this ciphertext, and no retry
-      // here will change that: the key pair is per-device and is
-      // never fetched from anywhere. Quarantine it (original kept)
-      // instead of reporting it pending forever.
-      return quarantine('undecryptable');
-    }
-    try {
-      value = await deps.decryptLegacyValue(parsed.value);
-    } catch {
-      return quarantine('undecryptable');
-    }
-  } else if (!isBase64Encoded(parsed.value)) {
-    value = parsed.value;
+  if (parsed.encrypted === true && hasKeys) {
+    value = await deps.decryptLegacyValue(parsed.value);
+  } else if (isBase64Encoded(parsed.value)) {
+    value = new TextDecoder('utf-8', { fatal: true }).decode(base64ToBytes(parsed.value));
   } else {
-    try {
-      value = new TextDecoder('utf-8', { fatal: true }).decode(base64ToBytes(parsed.value));
-    } catch {
-      value = parsed.value;
-    }
+    value = parsed.value;
   }
 
   let saved: VaultItem;
