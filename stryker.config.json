@@ -11,7 +11,7 @@
   ],
   "testRunner": "jest",
   "jest": {
-    "configFile": "jest.config.cjs"
+    "configFile": "jest.stryker.config.cjs"
   },
   "checkers": ["typescript"],
   "tsconfigFile": "tsconfig.stryker.json",
