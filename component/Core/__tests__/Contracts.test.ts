@@ -5,6 +5,7 @@ import {
   validateKdfParams,
   validateUserSettings,
   validateFirestoreItem,
+  validateLegacyItem,
   validateLocalItem,
   validateVaultItemDocument,
   validateVaultItemPayload,
@@ -162,6 +163,18 @@ describe('Firestore Contracts', () => {
     it('rejects missing timestamp', () => {
       const { timestamp: _timestamp, ...noTimestamp } = validLocalItem;
       expect(() => validateLocalItem(noTimestamp)).toThrow(ZodError);
+    });
+  });
+
+  describe('LegacyItemContract', () => {
+    it('parses serialized local items, including items without a userId', () => {
+      const item = { name: 'wifi', value: 'secret', timestamp: 1712438400000 };
+
+      expect(validateLegacyItem(JSON.stringify(item))).toEqual(item);
+    });
+
+    it('rejects malformed serialized items', () => {
+      expect(() => validateLegacyItem('{not json')).toThrow(ZodError);
     });
   });
 

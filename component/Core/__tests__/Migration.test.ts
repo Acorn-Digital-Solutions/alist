@@ -109,8 +109,8 @@ describe('Migration against the Firestore emulator', () => {
   });
 
   afterAll(async () => {
-    // resetFirestoreClientForTesting();
-    // await testEnv.cleanup();
+    resetFirestoreClientForTesting();
+    await testEnv.cleanup();
   });
 
   it('migrates flag-less base64, a local base64 envelope, and RSA ciphertext', async () => {
@@ -160,21 +160,21 @@ describe('Migration against the Firestore emulator', () => {
     );
 
     // Remnants are deleted; a rerun finds nothing and migrates nothing.
-    // const remaining = await getDocs(
-    //   query(collection(db, 'Items'), webWhere('userId', '==', USER_ID))
-    // );
-    // expect(remaining.empty).toBe(true);
-    // expect(AsyncStorage.removeItem).toHaveBeenCalledWith('_ali_local');
+    const remaining = await getDocs(
+      query(collection(db, 'Items'), webWhere('userId', '==', USER_ID))
+    );
+    expect(remaining.empty).toBe(true);
+    expect(AsyncStorage.removeItem).toHaveBeenCalledWith('_ali_local');
 
-    // (AsyncStorage.getAllKeys as jest.Mock).mockResolvedValue([]);
-    // const rerun = await runMigration(USER_ID, vaultKey);
-    // expect(rerun).toEqual({
-    //   legacyTotal: 0,
-    //   migrated: 0,
-    //   quarantined: 0,
-    //   pending: 0,
-    //   quarantinedItems: [],
-    // });
+    (AsyncStorage.getAllKeys as jest.Mock).mockResolvedValue([]);
+    const rerun = await runMigration(USER_ID, vaultKey);
+    expect(rerun).toEqual({
+      legacyTotal: 0,
+      migrated: 0,
+      quarantined: 0,
+      pending: 0,
+      quarantinedItems: [],
+    });
   });
 
   it('rules still deny unauthenticated access, so the run above was enforced', async () => {

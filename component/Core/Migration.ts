@@ -191,6 +191,7 @@ export async function runMigration(
     const outcome = await migrateOneSource(userId, source, report, hasKeys, vaultKey);
     if (outcome === 'migrated') {
       migratedThisRun.add(source.sourceId);
+      report.migrated += 1;
     }
   }
   return report;

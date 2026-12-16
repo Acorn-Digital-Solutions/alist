@@ -198,5 +198,5 @@ export type LegacySourceKind = 'firestore' | 'local';
 export type LegacySourceItem = {
   sourceId: string;
   kind: LegacySourceKind;
-  record: AListItem;
+  record: unknown;
 };

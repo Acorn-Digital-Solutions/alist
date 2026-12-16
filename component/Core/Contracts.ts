@@ -217,13 +217,21 @@ export const LegacyItemContract = z.object({
   name: z.string().min(1),
   value: z.string(),
   timestamp: z.number().optional(),
-  userId: z.string().min(1),
+  userId: z.string().min(1).optional(),
   encrypted: z.boolean().optional(),
   searchIndex: z.array(z.string()).optional(),
 });
 
-export function validateLegacyItem(data: AListItem) {
-  return LegacyItemContract.parse(data);
+export function validateLegacyItem(data: unknown) {
+  let item = data;
+  if (typeof item === 'string') {
+    try {
+      item = JSON.parse(item);
+    } catch {
+      // Leave malformed JSON for Zod to reject as an invalid legacy item.
+    }
+  }
+  return LegacyItemContract.parse(item);
 }
 
 /** Whether a string is shaped like base64, as RSA ciphertext must be. */
