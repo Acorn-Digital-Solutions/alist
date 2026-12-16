@@ -1,4 +1,3 @@
-import * as forge from 'node-forge';
 import {
   decrypt,
   generateAndStoreKeys,

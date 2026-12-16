@@ -172,8 +172,6 @@ export function VaultProvider({
   );
   const [currentAutoLockMs] = useState(initialAutoLockMs);
   const [autoLockEnabled, setAutoLockEnabledState] = useState(autoLockEnabledProp ?? false);
-  // Mirrors state for callbacks that must read the current value
-  // without recreating on every toggle.
   const autoLockEnabledRef = useRef(autoLockEnabledProp ?? false);
   useEffect(() => {
     autoLockEnabledRef.current = autoLockEnabled;
@@ -226,10 +224,6 @@ export function VaultProvider({
     }
   }, []);
 
-  // While true, background/inactivity locking is suspended. The system
-  // document picker backgrounds the app, so without this the vault
-  // would lock (and wipe the key) the moment the picker opens, and
-  // the import waiting on its result could never complete.
   const lockSuspendedRef = useRef(false);
 
   const wipePendingRecoveryKey = useCallback(() => {
@@ -241,13 +235,6 @@ export function VaultProvider({
     if (lockSuspendedRef.current) {
       return;
     }
-    // An explicit lock while auto-lock is off revokes the remembered
-    // copy, so signing out (which locks first) and signing back in
-    // asks for the master password again. Locks fired by the timer
-    // or backgrounding while auto-lock is on skip this: the copy was
-    // already removed when auto-lock was turned on. Revocation keeps
-    // an expired copy in the profile as the marker that the password
-    // is compulsory; only a fresh password unlock clears it.
     if (!autoLockEnabledRef.current) {
       void revokeRememberedUnlock(userId, store, vaultDeps).catch(() => {
         // Best-effort revocation: the wrapping key is deleted
@@ -268,12 +255,6 @@ export function VaultProvider({
     migrationStartedRef.current = false;
   }, [clearTimer, store, userId, vaultDeps, wipePendingRecoveryKey]);
 
-  /**
-   * Stores (or renews) the remembered copy for the current key,
-   * while auto-lock is off. Only the master-password unlock calls
-   * this, so the 30-day expiry runs from the last master-password
-   * entry and biometric unlocks cannot renew it.
-   */
   const rememberUnlockedVault = useCallback(
     async (key: Uint8Array) => {
       if (autoLockEnabledRef.current) {
@@ -314,10 +295,6 @@ export function VaultProvider({
           }
         }
       })();
-      // Turning auto-lock on does not lock immediately: the
-      // inactivity timer and background listener take over from
-      // here. The remembered copy is already revoked above, and
-      // the persisted preference gates any later restore.
     },
     [autoLockStore, rememberUnlockedVault, store, userId, vaultDeps]
   );
@@ -342,11 +319,6 @@ export function VaultProvider({
     clearTimer();
     lockSuspendedRef.current = true;
     return () => {
-      // Keep suspension for a short grace period: AppState
-      // 'inactive' events from returning to the foreground can
-      // arrive after the picker result does, and clearing the
-      // flag immediately would let one of them lock the vault
-      // before the import report is shown.
       setTimeout(() => {
         lockSuspendedRef.current = false;
         noteActivity();
@@ -354,11 +326,6 @@ export function VaultProvider({
     };
   }, [clearTimer, noteActivity]);
 
-  // Key wipe on unmount only. This is a separate effect from the
-  // AppState listener below: that effect re-runs (and its cleanup
-  // runs) whenever the auto-lock switch changes, and wiping the key
-  // there would zero the live key of an unlocked vault just for
-  // flipping the switch.
   useEffect(
     () => () => {
       clearTimer();
@@ -369,8 +336,6 @@ export function VaultProvider({
     [clearTimer, wipePendingRecoveryKey]
   );
 
-  // Auto-lock on background/inactive when the switch is on. With
-  // auto-lock off, backgrounding never locks.
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state: AppStateStatus) => {
       if (
@@ -391,7 +356,6 @@ export function VaultProvider({
     };
   }, [autoLockEnabled, clearTimer, lock]);
 
-  // Inactivity auto-lock while unlocked.
   useEffect(() => {
     if (!locked) {
       scheduleAutoLock();
@@ -399,18 +363,6 @@ export function VaultProvider({
     return clearTimer;
   }, [locked, scheduleAutoLock, clearTimer]);
 
-  // Load the stored auto-lock preference (when the provider was
-  // not given one), whether a vault profile exists, for the lock
-  // screen, and whether biometric unlock can be offered. When the
-  // stored preference is off and the profile carries an unexpired
-  // remembered copy, restore silently once, with no password and
-  // no prompt. The preference is the gate: a stale copy left in the
-  // shared profile by a failed revocation is never used while it is
-  // on. An expired copy is removed instead of used: deleting the
-  // wrapping key is what makes expiry real, since the AEAD tag
-  // alone carries no time bound. `unlocking` is held during the
-  // attempt so the lock screen's automatic biometric prompt does
-  // not race the silent restore.
   useEffect(() => {
     let cancelled = false;
     void (async () => {
@@ -456,11 +408,6 @@ export function VaultProvider({
         profile.rememberedWrappedKey !== undefined &&
         profile.rememberedWrapNonce !== undefined;
       if (profile !== null && hasRememberedCopy && isRememberedUnlockExpired(profile)) {
-        // Expired regardless of the preference: remove the wrapping
-        // key now, so the next launch does not have to, and keep the
-        // expired copy in the profile as the marker that biometrics
-        // stay unavailable until the master password renews it. The
-        // user is asked for the master password, which renews it.
         rememberedRestoreAttemptedRef.current = true;
         void revokeRememberedUnlock(userId, store, vaultDeps).catch(() => {
           // Best-effort cleanup; the copy stays expired and unusable
@@ -511,15 +458,10 @@ export function VaultProvider({
         setLocked(false);
         lockedRef.current = false;
         setNeedsSetup(false);
-        // A password unlock supersedes any pending recovery: the
-        // pending key is no longer needed.
         wipePendingRecoveryKey();
         setNeedsPasswordReset(false);
         setRecoveryKeyDisplay(null);
         await rememberUnlockedVault(result.vaultKey);
-        // The password may have renewed an expired remembered copy,
-        // which unblocks biometrics; refresh so the switch and any
-        // later prompt reflect the renewed profile.
         await refreshBiometricAvailable();
         runMigrationOnce(result.vaultKey);
         return true;
@@ -556,11 +498,6 @@ export function VaultProvider({
       wipePendingRecoveryKey();
       setNeedsPasswordReset(false);
       setRecoveryKeyDisplay(null);
-      // Deliberately no remembered renewal here: the 30-day expiry
-      // is anchored to the last master-password entry. This handler
-      // cannot run while the copy is expired at all, because the
-      // biometric gate in Vault.ts rejects it before any prompt;
-      // only the password path renews the copy.
       runMigrationOnce(result.vaultKey);
       return true;
     } catch (error) {
@@ -589,9 +526,6 @@ export function VaultProvider({
     setBiometricAvailable(false);
   }, [store, userId, vaultDeps]);
 
-  // Recovery unlock: the Vault Key goes only to the pending ref.
-  // The vault stays locked and nothing decrypts until a new master
-  // password is set and its recovery key is acknowledged.
   const handleUnlockWithRecoveryKey = useCallback(
     async (recoveryKey: string): Promise<boolean> => {
       setUnlocking(true);
@@ -668,10 +602,6 @@ export function VaultProvider({
     setNeedsPasswordReset(false);
     setRecoveryKeyDisplay(null);
     setUnlockError(null);
-    // The new password is a password entry, so the remembered copy
-    // is renewed (when auto-lock is off) and the expired marker it
-    // replaces clears; only then is biometric availability
-    // refreshed, so it reflects the renewed profile.
     void (async () => {
       await rememberUnlockedVault(key);
       await refreshBiometricAvailable();
@@ -697,9 +627,6 @@ export function VaultProvider({
       }
       const result = await changeMasterPassword(key, newPassword, userId, store, vaultDeps);
       setRecoveryEnabled(result.recoveryKeyDisplay !== null);
-      // The unlocked session is the authorization for the change,
-      // so renew the remembered copy exactly as a password unlock
-      // would.
       await rememberUnlockedVault(key);
       await refreshBiometricAvailable();
       return result.recoveryKeyDisplay;
@@ -778,7 +705,6 @@ export function useVaultContext(): VaultContextValue {
   return context;
 }
 
-/** Returns null outside a VaultProvider, for screens also rendered standalone. */
 export function useVaultContextOptional(): VaultContextValue | null {
   return useContext(VaultContext);
 }

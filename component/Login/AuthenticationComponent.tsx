@@ -27,7 +27,6 @@ export type AuthenticationComponentProps = {
 export default function AuthenticationComponent({
   isLoggedIn,
   successCallbackFn,
-  logOutFn,
   authProviders,
   continueAnonymousCallbackFn,
   deleteAccountFn,

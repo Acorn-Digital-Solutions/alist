@@ -6,26 +6,6 @@ import {
   type SaveVaultItemInput,
 } from './Storage';
 
-/**
- * CSV import: the mirror of {@link ../CsvExport.ts}'s export, for the
- * file format in plan §10.8.1 (`key,value`, RFC 4180 quoting, UTF-8,
- * BOM stripped, CRLF accepted, blank lines skipped). The file is read
- * in memory only, on this device, and is never deleted, uploaded, or
- * logged — neither its contents nor item names or values appear in
- * logs or Analytics.
- *
- * Duplicate handling is deliberately override, not the duplicate
- * skipping in plan §10.8: when a row's key matches an existing vault
- * item's name, the imported value overwrites it through the same
- * edit path as manually editing the item (same document ID, version
- * incremented, creation time preserved). Rows later in the file
- * override earlier rows with the same key. A row whose key matches
- * nothing creates a new item marked `migratedFrom: "csv-export"`;
- * overrides keep whatever `migratedFrom` the existing item already
- * has. Every write is verified by read-back decrypt before it is
- * counted, and a failed row never stops the remaining rows.
- */
-
 export class CsvParseError extends Error {
   constructor(message: string) {
     super(message);

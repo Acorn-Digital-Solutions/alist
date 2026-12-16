@@ -1,71 +1,19 @@
-import { LegacySourceItem, MigrationReport, VaultItem, VaultItemDocument } from './DataModel';
+import { LegacySourceItem, MigrationReport } from './DataModel';
 
 export type { LegacySourceItem, LegacySourceKind } from './DataModel';
 import { isBase64Encoded, validateLegacyItem } from './Contracts';
-import { decrypt as decryptLegacyValueReal, hasLegacyKeyPair } from './LegacyCrypto';
+import { hasLegacyKeyPair } from './LegacyCrypto';
 import {
   getVaultItemDocument as getVaultItemDocumentReal,
   listLegacySources,
-  listLegacySources as listLegacySourcesReal,
   listVaultItemDocuments,
-  listVaultItemDocuments as listVaultItemDocumentsReal,
   removeLegacySource as removeLegacySourceReal,
-  removeVaultItem as removeVaultItemReal,
-  saveVaultItem,
   saveVaultItem as saveVaultItemReal,
   VaultLockedError,
   type SaveVaultItemInput,
 } from './Storage';
-import {
-  base64ToBytes,
-  decryptVaultItem as decryptVaultItemReal,
-  VAULT_KEY_LENGTH,
-} from './VaultCrypto';
+import { base64ToBytes, VAULT_KEY_LENGTH } from './VaultCrypto';
 import { decryptLegacyValue } from './LegacyCorpus';
-
-/**
- * One-time migration of legacy items into the vault (Step 10).
- *
- * Legacy sources are raw and unvalidated: a Firestore document as
- * returned by `doc.data()`, or an AsyncStorage entry as a raw string.
- * Every source is validated, decrypted, re-encrypted, and verified
- * independently — one bad item is quarantined and never hides the
- * rest. After a source is verified in the vault, its legacy remnant
- * is deleted (only if unchanged since listing), so a later run does
- * not list it again; `migratedFrom` dedupes completed items whose
- * remnant deletion failed. A failed or interrupted run can simply
- * run again. Quarantined and pending sources are never deleted. The
- * report always satisfies the accounting invariant
- * `legacyTotal = migrated + quarantined + pending`, and carries
- * counts only — never names or values.
- *
- * Whether a source needs the legacy RSA key depends on the source:
- * plaintext sources migrate on any device, and sources already in
- * the vault (by `migratedFrom`) count as migrated on any device.
- * Only RSA ciphertext needs this device to hold the legacy key pair;
- * without it, ciphertext is quarantined as undecryptable on this
- * device (the original is untouched, and a later run on the
- * originating device re-evaluates it from scratch). `pending` is
- * reserved for genuinely retryable failures — a failed write, an
- * unreadable vault listing, or a key check that threw — so a
- * completed run with nothing retryable left reports pending 0 even
- * when some items could not migrate here.
- */
-
-export type MigrationDeps = {
-  listLegacySources: () => Promise<LegacySourceItem[]>;
-  hasLegacyKeys: () => Promise<boolean>;
-  listVaultItemDocuments: () => Promise<{
-    documents: VaultItemDocument[];
-    malformedDocIds: string[];
-  }>;
-  decryptLegacyValue: (ciphertext: string) => Promise<string>;
-  saveVaultItem: (input: SaveVaultItemInput) => Promise<VaultItem>;
-  getVaultItemDocument: (id: string) => Promise<VaultItemDocument | null>;
-  removeVaultItem: (id: string) => Promise<void>;
-  removeLegacySource: (source: LegacySourceItem) => Promise<void>;
-  decryptVaultItem: (document: VaultItemDocument) => { name: string; value: string };
-};
 
 type SourceOutcome = 'migrated' | 'quarantined' | 'pending';
 
@@ -96,7 +44,6 @@ async function migrateOneSource(
   hasKeys: boolean,
   vaultKey: Uint8Array | null | undefined
 ): Promise<SourceOutcome> {
-  const at = Date.now();
   const parsed = validateLegacyItem(source.record);
   const timestamp = parsed.timestamp ?? Date.now();
   let value: string;
