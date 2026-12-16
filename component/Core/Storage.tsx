@@ -282,10 +282,6 @@ export type SaveVaultItemInput = {
   id?: string;
   name: string;
   value: string;
-  /**
-   * Original time for a brand-new item (migration preserving a legacy
-   * timestamp). Ignored on edits, where updatedAt is always now.
-   */
   timestamp?: number;
   migratedFrom?: string;
 };

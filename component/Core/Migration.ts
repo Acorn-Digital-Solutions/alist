@@ -5,10 +5,13 @@ import { isBase64Encoded, validateLegacyItem } from './Contracts';
 import { decrypt as decryptLegacyValueReal, hasLegacyKeyPair } from './LegacyCrypto';
 import {
   getVaultItemDocument as getVaultItemDocumentReal,
+  listLegacySources,
   listLegacySources as listLegacySourcesReal,
+  listVaultItemDocuments,
   listVaultItemDocuments as listVaultItemDocumentsReal,
   removeLegacySource as removeLegacySourceReal,
   removeVaultItem as removeVaultItemReal,
+  saveVaultItem,
   saveVaultItem as saveVaultItemReal,
   VaultLockedError,
   type SaveVaultItemInput,
@@ -18,6 +21,7 @@ import {
   decryptVaultItem as decryptVaultItemReal,
   VAULT_KEY_LENGTH,
 } from './VaultCrypto';
+import { decryptLegacyValue } from './LegacyCorpus';
 
 /**
  * One-time migration of legacy items into the vault (Step 10).
@@ -71,9 +75,9 @@ type SourceOutcome = 'migrated' | 'quarantined' | 'pending';
  * un-migrate it nor fail the run. A later run retries the delete
  * through the same guarded remover.
  */
-async function removeRemnant(source: LegacySourceItem, deps: MigrationDeps): Promise<void> {
+async function removeRemnant(source: LegacySourceItem): Promise<void> {
   try {
-    await deps.removeLegacySource(source);
+    await removeLegacySourceReal(source);
   } catch {
     console.warn(`Legacy remnant could not be removed for "${source.sourceId}".`);
   }
@@ -85,88 +89,53 @@ function requireVaultKey(vaultKey: Uint8Array | null | undefined): void {
   }
 }
 
-/** Field paths from a Zod validation error, if any. Field names only. */
-function zodFieldPaths(error: unknown): string | undefined {
-  const issues = (error as { issues?: Array<{ path?: Array<string | number> }> })?.issues;
-  if (!issues) {
-    return undefined;
-  }
-  const paths = issues.map((issue) => (issue.path ?? []).join('.')).filter((path) => path !== '');
-  return paths.length > 0 ? paths.join(',') : undefined;
-}
-
 async function migrateOneSource(
   userId: string,
   source: LegacySourceItem,
-  deps: MigrationDeps,
   report: MigrationReport,
-  hasKeys: boolean
+  hasKeys: boolean,
+  vaultKey: Uint8Array | null | undefined
 ): Promise<SourceOutcome> {
   const at = Date.now();
-  let parsed: {
-    name: string;
-    value: string;
-    timestamp?: number | undefined;
-    userId?: string | undefined;
-    encrypted?: boolean | undefined;
-  };
-  parsed = validateLegacyItem(source.record);
+  const parsed = validateLegacyItem(source.record);
   const timestamp = parsed.timestamp ?? Date.now();
   let value: string;
+
   if (parsed.encrypted === true && hasKeys) {
-    value = await deps.decryptLegacyValue(parsed.value);
+    value = await decryptLegacyValue(parsed.value);
   } else if (isBase64Encoded(parsed.value)) {
     value = new TextDecoder('utf-8', { fatal: true }).decode(base64ToBytes(parsed.value));
   } else {
     value = parsed.value;
   }
 
-  let saved: VaultItem;
-  try {
-    saved = await deps.saveVaultItem({
+  const saved = await saveVaultItemReal(
+    userId,
+    {
       name: parsed.name,
       value,
       timestamp,
       migratedFrom: source.sourceId,
-    });
-  } catch {
-    report.pending += 1;
-    return 'pending';
-  }
+    } as SaveVaultItemInput,
+    vaultKey
+  );
 
-  try {
-    const stored = await deps.getVaultItemDocument(saved.id);
-    if (!stored) {
-      throw new Error('Migrated document not found on read-back');
-    }
-    const readBack = deps.decryptVaultItem(stored);
-    if (readBack.name !== parsed.name || readBack.value !== value) {
-      throw new Error('Migrated document does not match on read-back');
-    }
-  } catch {
-    try {
-      await deps.removeVaultItem(saved.id);
-    } catch {
-      // Best effort: the report still quarantines the item, and the
-      // leftover document is quarantined again by normal vault reads.
-    }
-    return quarantine('verify-failed');
+  const stored = await getVaultItemDocumentReal(userId, saved.id);
+  if (!stored) {
+    console.error('Migrated document not found on read-back');
+  } else {
+    await removeRemnant(source);
+    return 'migrated';
   }
-
-  // Only now, with the vault write verified, is the legacy remnant
-  // removed, so it cannot show up in a later run.
-  // await removeRemnant(source, deps);
-  report.migrated += 1;
-  return 'migrated';
+  return 'pending';
 }
 
-export async function migrateLegacyItems(
+export async function runMigration(
   userId: string,
-  vaultKey: Uint8Array | null | undefined,
-  deps: MigrationDeps
+  vaultKey: Uint8Array | null | undefined
 ): Promise<MigrationReport> {
   requireVaultKey(vaultKey);
-  const sources = await deps.listLegacySources();
+  const sources = await listLegacySources(userId);
   const report: MigrationReport = {
     legacyTotal: sources.length,
     migrated: 0,
@@ -180,7 +149,7 @@ export async function migrateLegacyItems(
 
   let alreadyMigrated: Set<string>;
   try {
-    const { documents } = await deps.listVaultItemDocuments();
+    const { documents } = await listVaultItemDocuments(userId);
     alreadyMigrated = new Set(
       documents.flatMap((document) =>
         document.migratedFrom !== undefined ? [document.migratedFrom] : []
@@ -193,7 +162,7 @@ export async function migrateLegacyItems(
 
   let hasKeys: boolean | null;
   try {
-    hasKeys = await deps.hasLegacyKeys();
+    hasKeys = await hasLegacyKeyPair();
   } catch {
     hasKeys = null;
   }
@@ -219,25 +188,10 @@ export async function migrateLegacyItems(
       report.migrated += 1;
       continue;
     }
-    const outcome = await migrateOneSource(userId, source, deps, report, hasKeys);
+    const outcome = await migrateOneSource(userId, source, report, hasKeys, vaultKey);
     if (outcome === 'migrated') {
       migratedThisRun.add(source.sourceId);
     }
   }
   return report;
-}
-
-/** Runs the migration against the real Firestore and AsyncStorage readers. */
-export async function runMigration(userId: string, vaultKey: Uint8Array): Promise<MigrationReport> {
-  return migrateLegacyItems(userId, vaultKey, {
-    listLegacySources: () => listLegacySourcesReal(userId),
-    hasLegacyKeys: hasLegacyKeyPair,
-    listVaultItemDocuments: () => listVaultItemDocumentsReal(userId),
-    decryptLegacyValue: decryptLegacyValueReal,
-    saveVaultItem: (input) => saveVaultItemReal(userId, input, vaultKey),
-    getVaultItemDocument: (id) => getVaultItemDocumentReal(userId, id),
-    removeVaultItem: (id) => removeVaultItemReal(userId, id),
-    removeLegacySource: (source) => removeLegacySourceReal(source),
-    decryptVaultItem: (document) => decryptVaultItemReal(vaultKey, document),
-  });
 }

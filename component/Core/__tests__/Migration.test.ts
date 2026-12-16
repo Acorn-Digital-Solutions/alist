@@ -32,7 +32,7 @@ jest.setTimeout(60000);
 
 const USER_ID = 'mig-user-1';
 
-const describeWithEmulator = process.env.FIRESTORE_EMULATOR_HOST ? describe : describe.skip;
+process.env.FIRESTORE_EMULATOR_HOST ??= '127.0.0.1:8080';
 
 function toQuerySnapshot(snap: WebQuerySnapshot) {
   return {
@@ -97,7 +97,7 @@ function adaptDb(db: EmulatorDb): StorageFirestore {
   };
 }
 
-describeWithEmulator('Migration against the Firestore emulator', () => {
+describe('Migration against the Firestore emulator', () => {
   let testEnv: RulesTestEnvironment;
 
   beforeAll(async () => {
