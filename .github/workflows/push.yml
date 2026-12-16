@@ -54,7 +54,12 @@ jobs:
           expo-token: ${{ secrets.EXPO_TOKEN }}
 
       - name: Run tests
-        run: npm test -- --coverage --watchAll=false --coverageReporters=json-summary --coverageReporters=lcov
+        run: >
+          npx --yes firebase-tools@15.38.1 emulators:exec
+          --config firebase-emulator/firebase.json
+          --only firestore
+          --project alist-397309
+          "npm test -- --coverage --watchAll=false --coverageReporters=json-summary --coverageReporters=lcov"
 
       - name: Post coverage to PR
         if: github.event_name == 'pull_request'
