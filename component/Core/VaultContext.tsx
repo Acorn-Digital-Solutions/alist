@@ -79,6 +79,8 @@ export type VaultContextValue = {
   changeMasterPassword: (newPassword: string) => Promise<string | null>;
   /** Counts-only report from the last one-time legacy migration run, if any. */
   migrationReport: MigrationReport | null;
+  /** True while the one-time legacy migration is running. */
+  migrationRunning: boolean;
   /**
    * Whether auto-lock is on. Off by default: the vault stays
    * unlocked after authentication, including after the app is
@@ -147,10 +149,10 @@ export type VaultProviderProps = {
  * removes the remembered copy. Sign-out unmounts the provider, which wipes the
  * in-memory key; the remembered copy is already gone because
  * sign-out locks first. Each successful unlock runs the one-time
- * legacy migration once, in the background: newly migrated items
- * arrive through the live vault subscription, and a failed run
- * leaves everything pending for the next unlock without failing
- * the unlock itself.
+ * legacy migration once: newly migrated items arrive through the
+ * live vault subscription, and VaultGate shows the migration screen
+ * until the job settles. A failed run leaves everything pending for
+ * the next unlock without failing the unlock itself.
  */
 export function VaultProvider({
   userId,
@@ -186,6 +188,7 @@ export function VaultProvider({
   const [needsPasswordReset, setNeedsPasswordReset] = useState(false);
   const [recoveryKeyDisplay, setRecoveryKeyDisplay] = useState<string | null>(null);
   const [migrationReport, setMigrationReport] = useState<MigrationReport | null>(null);
+  const [migrationRunning, setMigrationRunning] = useState(false);
 
   const vaultKeyRef = useRef<Uint8Array | null>(null);
   // Vault Key unwrapped by the recovery key, held only until a new
@@ -203,6 +206,7 @@ export function VaultProvider({
         return;
       }
       migrationStartedRef.current = true;
+      setMigrationRunning(true);
       Promise.resolve()
         .then(() => migrationRunner(userId, key))
         .then(
@@ -212,7 +216,10 @@ export function VaultProvider({
           (error) => {
             console.warn('Legacy item migration did not complete.', error);
           }
-        );
+        )
+        .finally(() => {
+          setMigrationRunning(false);
+        });
     },
     [migrationRunner, userId]
   );
@@ -647,6 +654,7 @@ export function VaultProvider({
       needsPasswordReset,
       recoveryKeyDisplay,
       migrationReport,
+      migrationRunning,
       autoLockEnabled,
       setAutoLockEnabled: handleSetAutoLockEnabled,
       unlockWithPassword: handleUnlockWithPassword,
@@ -676,6 +684,7 @@ export function VaultProvider({
       needsPasswordReset,
       recoveryKeyDisplay,
       migrationReport,
+      migrationRunning,
       autoLockEnabled,
       handleSetAutoLockEnabled,
       handleUnlockWithPassword,

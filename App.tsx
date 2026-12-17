@@ -9,6 +9,7 @@ import LoginScreen, { LoginScreenProperties } from './component/Login/LoginScree
 import auth, { FirebaseAuthTypes } from '@react-native-firebase/auth';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import LockScreen from './component/LockScreen';
+import MigrationScreen from './component/MigrationScreen';
 import { VaultProvider, useVaultContext } from './component/Core/VaultContext';
 
 const Tab = createBottomTabNavigator();
@@ -91,6 +92,9 @@ function VaultGate(props: any) {
   const vault = useVaultContext();
   if (vault.locked) {
     return <LockScreen />;
+  }
+  if (vault.migrationRunning) {
+    return <MigrationScreen />;
   }
   return <HomeTabScreen {...props} />;
 }

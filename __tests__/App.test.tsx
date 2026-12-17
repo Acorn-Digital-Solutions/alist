@@ -1,7 +1,9 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import React from 'react';
-import { render, act } from '@testing-library/react-native';
+import { render, act, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+
+let mockVaultState = { locked: false, migrationRunning: true };
 
 // Mock expo-clipboard before importing App: the recovery-key display
 // copies to the clipboard, and the real module needs native code.
@@ -43,6 +45,11 @@ jest.mock('@react-navigation/native-stack', () => ({
   }),
 }));
 
+jest.mock('../component/Core/VaultContext', () => ({
+  VaultProvider: ({ children }: any) => children,
+  useVaultContext: () => mockVaultState,
+}));
+
 // Mock child components
 jest.mock('../component/HomeScreen', () => {
   return function MockHomeScreen() {
@@ -71,6 +78,7 @@ describe('App', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockVaultState = { locked: false, migrationRunning: true };
     mockOnAuthStateChanged = jest.fn();
 
     // Mock the auth() function to return an object with onAuthStateChanged
@@ -171,5 +179,23 @@ describe('App', () => {
     // Verify the component renders
     const tree = toJSON();
     expect(tree).toBeTruthy();
+  });
+
+  it('shows MigrationScreen while migration is running', () => {
+    let capturedCallback: (user: any) => void = () => {};
+    mockOnAuthStateChanged.mockImplementation((callback: (user: any) => void) => {
+      capturedCallback = callback;
+      return jest.fn();
+    });
+
+    const { rerender } = render(<App />);
+    act(() => {
+      capturedCallback({ uid: 'test-user-123' });
+    });
+    expect(screen.getByTestId('migration-screen')).toBeTruthy();
+
+    mockVaultState = { locked: false, migrationRunning: false };
+    rerender(<App />);
+    expect(screen.queryByTestId('migration-screen')).toBeNull();
   });
 });

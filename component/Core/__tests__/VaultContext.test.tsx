@@ -2,7 +2,7 @@ import React from 'react';
 import { Text } from 'react-native';
 import { act, render, waitFor } from '@testing-library/react-native';
 import { AppState } from 'react-native';
-import { VaultProfile } from '../DataModel';
+import { MigrationReport, VaultProfile } from '../DataModel';
 import { VaultProvider, useVaultContext, VaultContextValue } from '../VaultContext';
 import {
   BIOMETRIC_WRAPPING_KEY_ALIAS,
@@ -1005,6 +1005,39 @@ describe('VaultProvider', () => {
   });
 
   describe('legacy migration', () => {
+    it('reports while migration is running and clears the state when it finishes', async () => {
+      const { store } = makeStore();
+      const report: MigrationReport = {
+        legacyTotal: 0,
+        migrated: 0,
+        quarantined: 0,
+        pending: 0,
+        quarantinedItems: [],
+      };
+      let finishMigration!: (result: MigrationReport) => void;
+      const migration = new Promise<MigrationReport>((resolve) => {
+        finishMigration = resolve;
+      });
+      const runner = jest.fn(() => migration);
+      render(
+        <VaultProvider userId="u1" store={store} vaultDeps={DEPS} migrationRunner={runner}>
+          <Probe />
+        </VaultProvider>
+      );
+
+      await act(async () => {
+        await captured!.unlockWithPassword(TEST_PASSWORD);
+      });
+      await waitFor(() => expect(runner).toHaveBeenCalledTimes(1));
+      expect(captured?.migrationRunning).toBe(true);
+
+      await act(async () => {
+        finishMigration(report);
+        await migration;
+      });
+      await waitFor(() => expect(captured?.migrationRunning).toBe(false));
+    });
+
     it('runs once per unlock and exposes the counts-only report', async () => {
       const { store } = makeStore();
       const runner = jest.fn(async () => ({
@@ -1062,6 +1095,7 @@ describe('VaultProvider', () => {
         expect(ok).toBe(true);
         expect(captured?.locked).toBe(false);
         await waitFor(() => expect(runner).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(captured?.migrationRunning).toBe(false));
         expect(captured?.migrationReport).toBeNull();
       } finally {
         warn.mockRestore();
