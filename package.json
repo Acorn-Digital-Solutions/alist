@@ -4,9 +4,9 @@
   "type": "module",
   "scripts": {
     "start": "NODE_ENV=development expo start --dev-client",
-    "android": "expo run:android --device",
-    "android-dev": "NODE_ENV=development expo run:android",
-    "android-reload": "expo run:android",
+    "android": "JAVA_HOME=$(/usr/libexec/java_home -v 17) && export JAVA_HOME && expo run:android --device",
+    "android-dev": "JAVA_HOME=$(/usr/libexec/java_home -v 17) && export JAVA_HOME && NODE_ENV=development expo run:android",
+    "android-reload": "JAVA_HOME=$(/usr/libexec/java_home -v 17) && export JAVA_HOME && expo run:android",
     "ios": "expo run:ios --device --configuration Release",
     "ios-dev": "NODE_ENV=development expo run:ios --device",
     "web": "expo start --web",
