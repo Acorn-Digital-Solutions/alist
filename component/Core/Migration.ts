@@ -1,4 +1,4 @@
-import { LegacySourceItem, MigrationReport } from './DataModel';
+import { LegacySourceItem, MigrationProgress, MigrationReport } from './DataModel';
 
 export type { LegacySourceItem, LegacySourceKind } from './DataModel';
 import { isBase64Encoded, validateLegacyItem } from './Contracts';
@@ -79,7 +79,8 @@ async function migrateOneSource(
 
 export async function runMigration(
   userId: string,
-  vaultKey: Uint8Array | null | undefined
+  vaultKey: Uint8Array | null | undefined,
+  onProgress?: (progress: MigrationProgress) => void
 ): Promise<MigrationReport> {
   requireVaultKey(vaultKey);
   const sources = await listLegacySources(userId);
@@ -90,6 +91,10 @@ export async function runMigration(
     pending: 0,
     quarantinedItems: [],
   };
+  const notifyProgress = () => {
+    onProgress?.({ migrated: report.migrated, total: report.legacyTotal });
+  };
+  notifyProgress();
   if (sources.length === 0) {
     return report;
   }
@@ -104,6 +109,7 @@ export async function runMigration(
     );
   } catch {
     report.pending = sources.length;
+    notifyProgress();
     return report;
   }
 
@@ -120,6 +126,7 @@ export async function runMigration(
       } else {
         report.pending += 1;
       }
+      notifyProgress();
     }
     return report;
   }
@@ -127,12 +134,14 @@ export async function runMigration(
   const migratedThisRun = new Set<string>();
   for (const source of sources) {
     if (alreadyMigrated.has(source.sourceId)) {
-      // await removeRemnant(source, deps);
+      await removeRemnant(source);
       report.migrated += 1;
+      notifyProgress();
       continue;
     }
     if (migratedThisRun.has(source.sourceId)) {
       report.migrated += 1;
+      notifyProgress();
       continue;
     }
     const outcome = await migrateOneSource(userId, source, report, hasKeys, vaultKey);
@@ -140,6 +149,7 @@ export async function runMigration(
       migratedThisRun.add(source.sourceId);
       report.migrated += 1;
     }
+    notifyProgress();
   }
   return report;
 }

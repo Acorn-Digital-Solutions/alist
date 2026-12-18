@@ -3,7 +3,11 @@ import React from 'react';
 import { render, act, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-let mockVaultState = { locked: false, migrationRunning: true };
+let mockVaultState = {
+  locked: false,
+  migrationRunning: true,
+  migrationProgress: { migrated: 1, total: 4 },
+};
 
 // Mock expo-clipboard before importing App: the recovery-key display
 // copies to the clipboard, and the real module needs native code.
@@ -78,7 +82,11 @@ describe('App', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    mockVaultState = { locked: false, migrationRunning: true };
+    mockVaultState = {
+      locked: false,
+      migrationRunning: true,
+      migrationProgress: { migrated: 1, total: 4 },
+    };
     mockOnAuthStateChanged = jest.fn();
 
     // Mock the auth() function to return an object with onAuthStateChanged
@@ -193,8 +201,13 @@ describe('App', () => {
       capturedCallback({ uid: 'test-user-123' });
     });
     expect(screen.getByTestId('migration-screen')).toBeTruthy();
+    expect(screen.getByText('Migrated 1 of 4 items')).toBeTruthy();
 
-    mockVaultState = { locked: false, migrationRunning: false };
+    mockVaultState = {
+      locked: false,
+      migrationRunning: false,
+      migrationProgress: { migrated: 1, total: 4 },
+    };
     rerender(<App />);
     expect(screen.queryByTestId('migration-screen')).toBeNull();
   });

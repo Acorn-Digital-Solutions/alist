@@ -8,7 +8,7 @@ import React, {
   useState,
 } from 'react';
 import { AppState, AppStateStatus } from 'react-native';
-import { DEFAULT_AUTO_LOCK_MS, MigrationReport } from './DataModel';
+import { DEFAULT_AUTO_LOCK_MS, MigrationProgress, MigrationReport } from './DataModel';
 import { runMigration } from './Migration';
 import {
   getAutoLockEnabled,
@@ -81,6 +81,8 @@ export type VaultContextValue = {
   migrationReport: MigrationReport | null;
   /** True while the one-time legacy migration is running. */
   migrationRunning: boolean;
+  /** Live migrated count and total legacy item count for the active migration. */
+  migrationProgress: MigrationProgress;
   /**
    * Whether auto-lock is on. Off by default: the vault stays
    * unlocked after authentication, including after the app is
@@ -111,7 +113,11 @@ const VaultContext = createContext<VaultContextValue | null>(null);
 
 const EMPTY_VAULT_DEPS: VaultDeps = {};
 
-export type MigrationRunner = (userId: string, vaultKey: Uint8Array) => Promise<MigrationReport>;
+export type MigrationRunner = (
+  userId: string,
+  vaultKey: Uint8Array,
+  onProgress?: (progress: MigrationProgress) => void
+) => Promise<MigrationReport>;
 
 /** Per-device auto-lock preference storage. Defaults to AsyncStorage via Storage. */
 export type AutoLockPreferenceStore = {
@@ -189,6 +195,10 @@ export function VaultProvider({
   const [recoveryKeyDisplay, setRecoveryKeyDisplay] = useState<string | null>(null);
   const [migrationReport, setMigrationReport] = useState<MigrationReport | null>(null);
   const [migrationRunning, setMigrationRunning] = useState(false);
+  const [migrationProgress, setMigrationProgress] = useState<MigrationProgress>({
+    migrated: 0,
+    total: 0,
+  });
 
   const vaultKeyRef = useRef<Uint8Array | null>(null);
   // Vault Key unwrapped by the recovery key, held only until a new
@@ -207,11 +217,17 @@ export function VaultProvider({
       }
       migrationStartedRef.current = true;
       setMigrationRunning(true);
+      setMigrationProgress({ migrated: 0, total: 0 });
       Promise.resolve()
-        .then(() => migrationRunner(userId, key))
+        .then(() =>
+          migrationRunner(userId, key, (progress) => {
+            setMigrationProgress(progress);
+          })
+        )
         .then(
           (report) => {
             setMigrationReport(report);
+            setMigrationProgress({ migrated: report.migrated, total: report.legacyTotal });
           },
           (error) => {
             console.warn('Legacy item migration did not complete.', error);
@@ -655,6 +671,7 @@ export function VaultProvider({
       recoveryKeyDisplay,
       migrationReport,
       migrationRunning,
+      migrationProgress,
       autoLockEnabled,
       setAutoLockEnabled: handleSetAutoLockEnabled,
       unlockWithPassword: handleUnlockWithPassword,
@@ -685,6 +702,7 @@ export function VaultProvider({
       recoveryKeyDisplay,
       migrationReport,
       migrationRunning,
+      migrationProgress,
       autoLockEnabled,
       handleSetAutoLockEnabled,
       handleUnlockWithPassword,

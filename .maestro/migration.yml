@@ -1,0 +1,51 @@
+appId: com.acorn.alist
+---
+# Run through .maestro/run-migration-test.sh. It resets only the
+# emulator data for the seeded test account, then creates legacy Items.
+# The Expo dev server must be running with EXPO_PUBLIC_FIREBASE_EMULATOR=true.
+- launchApp:
+    appId: com.acorn.alist
+    clearState: true
+- extendedWaitUntil:
+    visible: 'DEVELOPMENT SERVERS'
+    timeout: 60000
+- tapOn:
+    text: '.*:8081'
+    optional: true
+- extendedWaitUntil:
+    visible: '.*Runtime version.*'
+    timeout: 60000
+    optional: true
+- tapOn:
+    text: '^Continue$'
+    optional: true
+- tapOn:
+    text: 'Close'
+    optional: true
+- extendedWaitUntil:
+    visible: 'Sign in with email'
+    timeout: 120000
+- tapOn: 'Email'
+- inputText: 'test@alist.local'
+- tapOn: 'Password'
+- inputText: 'TestUser123!'
+- tapOn: 'Sign in with email'
+- tapOn: 'Master password'
+- inputText: 'TestVault123!'
+- tapOn: 'Confirm master password'
+- inputText: 'TestVault123!'
+- tapOn:
+    text: 'Create vault password'
+- extendedWaitUntil:
+    visible: 'Preparing your lists'
+    timeout: 120000
+- extendedWaitUntil:
+    visible: 'Migrated [1-8] of 8 items'
+    timeout: 120000
+- extendedWaitUntil:
+    visible: 'Profile'
+    timeout: 120000
+- assertNotVisible: 'Preparing your lists'
+- extendedWaitUntil:
+    visible: 'Migration item 08'
+    timeout: 120000

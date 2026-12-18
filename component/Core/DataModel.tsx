@@ -187,6 +187,11 @@ export type MigrationReport = {
   quarantinedItems: QuarantineRecord[];
 };
 
+export type MigrationProgress = {
+  migrated: number;
+  total: number;
+};
+
 /**
  * One raw legacy source for the migration job: a Firestore document
  * as returned by `doc.data()`, or an AsyncStorage entry as stored —

@@ -94,7 +94,12 @@ function VaultGate(props: any) {
     return <LockScreen />;
   }
   if (vault.migrationRunning) {
-    return <MigrationScreen />;
+    return (
+      <MigrationScreen
+        migratedItems={vault.migrationProgress.migrated}
+        totalItems={vault.migrationProgress.total}
+      />
+    );
   }
   return <HomeTabScreen {...props} />;
 }

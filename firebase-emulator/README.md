@@ -34,6 +34,16 @@ guide notes the export path defaults to the import directory when both
 flags are used, which would overwrite the deterministic baseline with
 whatever happened during a session.
 
+The Expo development server must also be connected to the emulators:
+
+```bash
+EXPO_PUBLIC_FIREBASE_EMULATOR=true npm start
+```
+
+Restart Expo after changing this flag; it is inlined into the JavaScript
+bundle. The Maestro migration runner checks the served bundle before it
+seeds data, and stops if the app would connect to production Firebase.
+
 ## Firestore rules tests
 
 ```bash

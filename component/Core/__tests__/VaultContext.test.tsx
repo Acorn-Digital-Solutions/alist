@@ -2,7 +2,7 @@ import React from 'react';
 import { Text } from 'react-native';
 import { act, render, waitFor } from '@testing-library/react-native';
 import { AppState } from 'react-native';
-import { MigrationReport, VaultProfile } from '../DataModel';
+import { MigrationProgress, MigrationReport, VaultProfile } from '../DataModel';
 import { VaultProvider, useVaultContext, VaultContextValue } from '../VaultContext';
 import {
   BIOMETRIC_WRAPPING_KEY_ALIAS,
@@ -1008,17 +1008,27 @@ describe('VaultProvider', () => {
     it('reports while migration is running and clears the state when it finishes', async () => {
       const { store } = makeStore();
       const report: MigrationReport = {
-        legacyTotal: 0,
-        migrated: 0,
+        legacyTotal: 3,
+        migrated: 1,
         quarantined: 0,
         pending: 0,
         quarantinedItems: [],
       };
       let finishMigration!: (result: MigrationReport) => void;
+      let reportProgress: ((progress: MigrationProgress) => void) | undefined;
       const migration = new Promise<MigrationReport>((resolve) => {
         finishMigration = resolve;
       });
-      const runner = jest.fn(() => migration);
+      const runner = jest.fn(
+        (
+          _userId: string,
+          _vaultKey: Uint8Array,
+          onProgress?: (progress: MigrationProgress) => void
+        ) => {
+          reportProgress = onProgress;
+          return migration;
+        }
+      );
       render(
         <VaultProvider userId="u1" store={store} vaultDeps={DEPS} migrationRunner={runner}>
           <Probe />
@@ -1030,12 +1040,17 @@ describe('VaultProvider', () => {
       });
       await waitFor(() => expect(runner).toHaveBeenCalledTimes(1));
       expect(captured?.migrationRunning).toBe(true);
+      act(() => {
+        reportProgress?.({ migrated: 1, total: 3 });
+      });
+      expect(captured?.migrationProgress).toEqual({ migrated: 1, total: 3 });
 
       await act(async () => {
         finishMigration(report);
         await migration;
       });
       await waitFor(() => expect(captured?.migrationRunning).toBe(false));
+      expect(captured?.migrationProgress).toEqual({ migrated: 1, total: 3 });
     });
 
     it('runs once per unlock and exposes the counts-only report', async () => {
@@ -1065,7 +1080,7 @@ describe('VaultProvider', () => {
         })
       );
       expect(runner).toHaveBeenCalledTimes(1);
-      expect(runner).toHaveBeenCalledWith('u1', expect.any(Uint8Array));
+      expect(runner).toHaveBeenCalledWith('u1', expect.any(Uint8Array), expect.any(Function));
 
       act(() => {
         captured!.lock();
