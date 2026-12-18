@@ -1,6 +1,6 @@
 {
   "name": "aguslist",
-  "version": "2.2.5",
+  "version": "3.0.0-preview",
   "type": "module",
   "scripts": {
     "start": "NODE_ENV=development expo start --dev-client",
