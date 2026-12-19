@@ -21,7 +21,7 @@ export default function ProfileScreen({ route }: any) {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [modalMessage, setModalMessage] = useState(
-    'Deleting your account will remove your credentials and all backups. The data will still be available in your phone. Do you wish to proceed?'
+    'Deleting your account will remove your credentials and all backups, this is unreversible. Do you wish to proceed?'
   );
   const [showExportModal, setShowExportModal] = useState(false);
   const [exportStatus, setExportStatus] = useState('');
@@ -39,14 +39,6 @@ export default function ProfileScreen({ route }: any) {
   const [isImporting, setIsImporting] = useState(false);
 
   const vault = useVaultContextOptional();
-
-  const migrationReport = vault?.migrationReport;
-  // The legacy plaintext export was a safety net while migration was
-  // incomplete. Hide the Export section once migration reports no
-  // pending items; it stays visible while migration has not run,
-  // failed, or still has pending items. This reads the report the
-  // provider already exposes; no vault or migration logic changes.
-  const showLegacyExport = !migrationReport || migrationReport.pending > 0;
 
   const insets = useSafeAreaInsets();
 
@@ -153,25 +145,19 @@ export default function ProfileScreen({ route }: any) {
           {__DEV__ && user?.uid ? (
             <Text style={styles.debugText}>{`Debug UID: ${user.uid}`}</Text>
           ) : null}
+          <SettingsRow
+            label="Export"
+            value="Export Data"
+            disabled={isExporting}
+            onPress={() => {
+              setShowExportModal(true);
+            }}
+          />
         </View>
-        {showLegacyExport ? (
-          <>
-            <View style={styles.card}>
-              <SettingsRow
-                label="Export"
-                value="Backup Old"
-                disabled={isExporting}
-                onPress={() => {
-                  setShowExportModal(true);
-                }}
-              />
-            </View>
-            {exportStatus ? (
-              <Text testID="export-status" style={styles.statusText}>
-                {exportStatus}
-              </Text>
-            ) : null}
-          </>
+        {exportStatus ? (
+          <Text testID="export-status" style={styles.statusText}>
+            {exportStatus}
+          </Text>
         ) : null}
         {vault && vault.locked === false ? (
           <>
@@ -266,47 +252,23 @@ export default function ProfileScreen({ route }: any) {
                 {importStatus}
               </Text>
             ) : null}
+            <Text style={styles.sectionTitle}>Danger Zone</Text>
+            <View style={styles.card}>
+              <SettingsRow
+                label="Delete Account"
+                testID="delete-account-button"
+                accessibilityLabel="Delete Account"
+                onPress={() => {
+                  console.log('deleting account');
+                  setShowDeleteModal(true);
+                  console.log(showDeleteModal);
+                }}
+              />
+            </View>
           </>
         ) : null}
       </ScrollView>
 
-      <View
-        style={
-          isLoggedIn
-            ? {
-                flex: 0.2,
-                flexDirection: 'row',
-              }
-            : {
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }
-        }
-      >
-        <AuthenticationComponent
-          isLoggedIn={isLoggedIn}
-          successCallbackFn={() => {
-            setUser(auth().currentUser);
-          }}
-          logOutFn={() => {
-            vault?.lock();
-            setIsLoggedIn(false);
-            auth().signOut();
-            setUser(null);
-          }}
-          authProviders={{
-            google: true,
-            apple: true,
-            allowAnonymous: false,
-          }}
-          deleteAccountFn={() => {
-            console.log('deleting account');
-            setShowDeleteModal(true);
-            console.log(showDeleteModal);
-          }}
-        ></AuthenticationComponent>
-      </View>
       {isLoggedIn && showDeleteModal ? (
         <ConfirmationModal
           message={modalMessage}
@@ -371,7 +333,7 @@ export default function ProfileScreen({ route }: any) {
       ) : (
         <></>
       )}
-      {isLoggedIn && showExportModal && showLegacyExport ? (
+      {isLoggedIn && showExportModal ? (
         <ConfirmationModal
           message="This will save all your items to a file in plain text. Anyone who can open the file can read them. The file will stay on your phone until you delete it. Do not email, upload, or share it. Delete it from Files and Trash after importing. Do you wish to proceed?"
           item={null}
