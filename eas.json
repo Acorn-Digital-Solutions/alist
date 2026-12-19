@@ -35,6 +35,7 @@
       }
     },
     "production": {
+      "node": "26.15.0",
       "autoIncrement": true,
       "android": {
         "autoIncrement": "versionCode"

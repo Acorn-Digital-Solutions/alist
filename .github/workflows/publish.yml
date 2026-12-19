@@ -43,7 +43,7 @@ jobs:
         run: echo '${{ secrets.GOOGLE_PLAY_CONFIG }}' >> pc-api-9058583074469096499-576-79a2369c84f6.json
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci
 
       - name: android EAS build and submit
         run: eas build --profile production --platform android --non-interactive --auto-submit
