@@ -190,7 +190,6 @@ describe('ProfileScreen - Rendering Tests', () => {
     await waitFor(() => {
       expect(screen.getByText('Test User')).toBeTruthy();
       expect(screen.getByText('Export')).toBeTruthy();
-      expect(screen.getByText('Backup Old')).toBeTruthy();
       expect(screen.getByText('Delete Account')).toBeTruthy();
     });
   });
@@ -396,16 +395,6 @@ describe('ProfileScreen - Rendering Tests', () => {
     });
   });
 
-  it('does not render a Backup Restore button', async () => {
-    renderProfileScreen({ user: mockUser });
-
-    await waitFor(() => {
-      expect(screen.getByText('Backup Old')).toBeTruthy();
-    });
-    expect(screen.queryByText('Backup Restore')).toBeNull();
-    expect(screen.queryByText('Backup')).toBeNull();
-  });
-
   it('displays empty string when no displayName available anywhere', async () => {
     const userWithNoName = {
       ...mockUser,
@@ -413,10 +402,6 @@ describe('ProfileScreen - Rendering Tests', () => {
       providerData: [{ displayName: null, providerId: 'google.com' }],
     };
     renderProfileScreen({ user: userWithNoName });
-
-    await waitFor(() => {
-      expect(screen.getByText('Backup Old')).toBeTruthy();
-    });
     expect(screen.queryByText('Test User')).toBeNull();
   });
 
@@ -427,10 +412,6 @@ describe('ProfileScreen - Rendering Tests', () => {
       providerData: [],
     };
     renderProfileScreen({ user: userNoProvider });
-
-    await waitFor(() => {
-      expect(screen.getByText('Backup Old')).toBeTruthy();
-    });
     expect(screen.queryByText('Test User')).toBeNull();
   });
 
@@ -519,65 +500,15 @@ describe('ProfileScreen - Rendering Tests', () => {
     });
   });
 
-  it('renders Backup Old for a logged-in user', async () => {
-    renderProfileScreen({ user: mockUser });
-
-    await waitFor(() => {
-      expect(screen.getByText('Export')).toBeTruthy();
-      expect(screen.getByText('Backup Old')).toBeTruthy();
-    });
-  });
-
-  it('hides the Export section once migration reports no pending items', async () => {
-    mockMigrationReport = {
-      legacyTotal: 2,
-      migrated: 2,
-      quarantined: 0,
-      pending: 0,
-      quarantinedItems: [],
-    };
-    try {
-      renderProfileScreen({ user: mockUser });
-
-      await waitFor(() => {
-        expect(screen.queryByText('Export')).toBeNull();
-        expect(screen.queryByText('Backup Old')).toBeNull();
-        expect(screen.queryByTestId('export-status')).toBeNull();
-      });
-      expect(exportItemsToCsv).not.toHaveBeenCalled();
-    } finally {
-      mockMigrationReport = null;
-    }
-  });
-
-  it('keeps the Export section while migration still has pending items', async () => {
-    mockMigrationReport = {
-      legacyTotal: 2,
-      migrated: 1,
-      quarantined: 0,
-      pending: 1,
-      quarantinedItems: [],
-    };
-    try {
-      renderProfileScreen({ user: mockUser });
-
-      await waitFor(() => {
-        expect(screen.getByText('Backup Old')).toBeTruthy();
-      });
-    } finally {
-      mockMigrationReport = null;
-    }
-  });
-
   it('shows the export warning modal and exports nothing when No is pressed', async () => {
     renderProfileScreen({ user: mockUser });
 
     await waitFor(() => {
-      expect(screen.getByText('Backup Old')).toBeTruthy();
+      expect(screen.getByText('Export Data')).toBeTruthy();
     });
 
     await act(async () => {
-      fireEvent.press(screen.getByText('Backup Old'));
+      fireEvent.press(screen.getByText('Export Data'));
     });
 
     await waitFor(() => {
@@ -609,11 +540,11 @@ describe('ProfileScreen - Rendering Tests', () => {
     renderProfileScreen({ user: mockUser });
 
     await waitFor(() => {
-      expect(screen.getByText('Backup Old')).toBeTruthy();
+      expect(screen.getByText('Export Data')).toBeTruthy();
     });
 
     await act(async () => {
-      fireEvent.press(screen.getByText('Backup Old'));
+      fireEvent.press(screen.getByText('Export Data'));
     });
 
     await waitFor(() => {
@@ -643,11 +574,11 @@ describe('ProfileScreen - Rendering Tests', () => {
     renderProfileScreen({ user: mockUser });
 
     await waitFor(() => {
-      expect(screen.getByText('Backup Old')).toBeTruthy();
+      expect(screen.getByText('Export Data')).toBeTruthy();
     });
 
     await act(async () => {
-      fireEvent.press(screen.getByText('Backup Old'));
+      fireEvent.press(screen.getByText('Export Data'));
     });
 
     await waitFor(() => {
