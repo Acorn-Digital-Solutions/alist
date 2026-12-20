@@ -93,7 +93,7 @@ function VaultGate(props: any) {
   if (vault.locked) {
     return <LockScreen />;
   }
-  if (vault.migrationRunning) {
+  if (vault.migrationRunning && vault.migrationProgress.total > 0) {
     return (
       <MigrationScreen
         migratedItems={vault.migrationProgress.migrated}

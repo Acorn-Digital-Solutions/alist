@@ -211,4 +211,24 @@ describe('App', () => {
     rerender(<App />);
     expect(screen.queryByTestId('migration-screen')).toBeNull();
   });
+
+  it('does not show MigrationScreen when there are no legacy items to migrate', () => {
+    mockVaultState = {
+      locked: false,
+      migrationRunning: true,
+      migrationProgress: { migrated: 0, total: 0 },
+    };
+    let capturedCallback: (user: any) => void = () => {};
+    mockOnAuthStateChanged.mockImplementation((callback: (user: any) => void) => {
+      capturedCallback = callback;
+      return jest.fn();
+    });
+
+    render(<App />);
+    act(() => {
+      capturedCallback({ uid: 'test-user-123' });
+    });
+
+    expect(screen.queryByTestId('migration-screen')).toBeNull();
+  });
 });
