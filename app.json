@@ -42,7 +42,8 @@
     "./plugins/withFirebaseConfigure",
     "./plugins/withFmtFix",
     "expo-web-browser",
-    "react-native-quick-crypto"
+    "react-native-quick-crypto",
+    "expo-status-bar"
   ],
   "ios": {
     "supportsTablet": true,
