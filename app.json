@@ -1,7 +1,7 @@
 {
   "name": "Agus List",
   "slug": "alist",
-  "version": "3.0.0-preview",
+  "version": "3.0.0",
   "orientation": "portrait",
   "icon": "./assets/icon.png",
   "userInterfaceStyle": "light",
