@@ -524,6 +524,26 @@ export async function deleteVaultItems(userId: string): Promise<number> {
   return results.reduce((a, b) => a + b, 0);
 }
 
+export async function deleteVaultAccountData(userId: string): Promise<void> {
+  if (!userId) {
+    throw new Error('deleteVaultAccountData requires userId');
+  }
+
+  const firestoreClient = getFirestoreClient();
+  const [vaultItems, legacyItems] = await Promise.all([
+    firestoreClient.collection('VaultItems').where('userId', '==', userId).get(),
+    firestoreClient.collection('Items').where('userId', '==', userId).get(),
+  ]);
+
+  await Promise.all([
+    ...vaultItems.docs.map((doc) => doc.ref.delete()),
+    ...legacyItems.docs.map((doc) => doc.ref.delete()),
+    firestoreClient.collection('VaultProfiles').doc(userId).delete(),
+    firestoreClient.collection('UserSettings').doc(userId).delete(),
+    AsyncStorage.removeItem(autoLockPreferenceKey(userId)),
+  ]);
+}
+
 export async function getUserSettings(userId?: string): Promise<UserSettings | null> {
   if (!userId) {
     return null;

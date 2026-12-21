@@ -46,7 +46,7 @@ jest.mock('../Login/AppleLogin', () => ({
 
 jest.mock('../Core/Storage', () => ({
   ...jest.requireActual('../Core/Storage'),
-  deleteVaultItems: jest.fn().mockResolvedValue(3),
+  deleteVaultAccountData: jest.fn().mockResolvedValue(undefined),
 }));
 
 const mockEnableBiometrics = jest.fn().mockResolvedValue(undefined);
@@ -147,7 +147,7 @@ import { render, screen, waitFor, fireEvent, act } from '@testing-library/react-
 import * as Clipboard from 'expo-clipboard';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import auth from '@react-native-firebase/auth';
-import { deleteVaultItems } from '../Core/Storage';
+import { deleteVaultAccountData } from '../Core/Storage';
 import { exportItemsToCsv } from '../Core/CsvExport';
 import { importCsvItems, previewCsvImport } from '../Core/CsvImport';
 import * as DocumentPicker from 'expo-document-picker';
@@ -325,7 +325,7 @@ describe('ProfileScreen - Rendering Tests', () => {
     });
 
     await waitFor(() => {
-      expect(deleteVaultItems).toHaveBeenCalledWith(mockUser.uid);
+      expect(deleteVaultAccountData).toHaveBeenCalledWith(mockUser.uid);
       expect(mockGetIdToken).toHaveBeenCalledWith(true);
       expect(mockDelete).toHaveBeenCalled();
     });

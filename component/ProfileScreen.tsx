@@ -6,8 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import ConfirmationModal from './ConfirmationModal';
 import RecoveryKeyModal from './RecoveryKeyModal';
 import ChangePasswordModal from './ChangePasswordModal';
-import { FirebaseAuthTypes } from '@react-native-firebase/auth';
-import { deleteVaultItems } from './Core/Storage';
+import { deleteCurrentAccount } from './Core/AccountDeletion';
 import { useVaultContextOptional } from './Core/VaultContext';
 import { exportItemsToCsv } from './Core/CsvExport';
 import { importCsvItems, previewCsvImport, type CsvImportPreview } from './Core/CsvImport';
@@ -21,7 +20,7 @@ export default function ProfileScreen({ route }: any) {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [modalMessage, setModalMessage] = useState(
-    'Deleting your account will remove your credentials and all backups, this is unreversible. Do you wish to proceed?'
+    'Deleting your account permanently removes your sign-in account, vault data, and account settings. This cannot be undone. Do you wish to proceed?'
   );
   const [showExportModal, setShowExportModal] = useState(false);
   const [exportStatus, setExportStatus] = useState('');
@@ -259,9 +258,7 @@ export default function ProfileScreen({ route }: any) {
                 testID="delete-account-button"
                 accessibilityLabel="Delete Account"
                 onPress={() => {
-                  console.log('deleting account');
                   setShowDeleteModal(true);
-                  console.log(showDeleteModal);
                 }}
               />
             </View>
@@ -273,54 +270,42 @@ export default function ProfileScreen({ route }: any) {
         <ConfirmationModal
           message={modalMessage}
           visible={showDeleteModal}
-          acceptCallbackFn={() => {
+          acceptCallbackFn={async () => {
             if (vault?.disableBiometrics) {
-              vault.disableBiometrics().catch(() => {
+              await vault.disableBiometrics().catch(() => {
                 // Biometric cleanup is best-effort; account deletion
                 // continues below and the profile is removed with it.
               });
             }
             vault?.lock();
-            auth()
-              .currentUser?.getIdToken(true)
-              .then(() => {
-                const currentUser = auth().currentUser as FirebaseAuthTypes.User;
-                deleteVaultItems(currentUser.uid).then((deletedCount) => {
-                  console.log(`Deleted ${deletedCount} documents`);
-                  currentUser
-                    .delete()
-                    .then((response) => {
-                      console.log('Response', response);
-                      setShowDeleteModal(false);
-                      setUser(null);
-                      setIsLoggedIn(false);
-                      analytics()
-                        .logEvent('user_delete', {
-                          uid: currentUser.uid,
-                          provider: currentUser.providerId,
-                          displayName: currentUser.displayName ?? '',
-                        })
-                        .then((_) => console.log('delete user logged'))
-                        .catch((_) => console.log('delete user log failed'));
+            const currentUser = auth().currentUser;
+            try {
+              const deletedAccount = await deleteCurrentAccount();
+              setShowDeleteModal(false);
+              setUser(null);
+              setIsLoggedIn(false);
+              analytics()
+                .logEvent('user_delete', deletedAccount)
+                .catch((error) => console.warn('Failed to log account deletion:', error));
+            } catch (reason) {
+              const message = reason instanceof Error ? reason.message : String(reason);
+              if (message.includes('auth/requires-recent-login')) {
+                if (currentUser) {
+                  analytics()
+                    .logEvent('user_delete_error', {
+                      uid: currentUser.uid,
+                      provider: currentUser.providerId,
+                      displayName: currentUser.displayName ?? '',
                     })
-                    .catch((reason: Error) => {
-                      if (reason.message.includes('auth/requires-recent-login')) {
-                        analytics()
-                          .logEvent('user_delete_error', {
-                            uid: currentUser.uid,
-                            provider: currentUser.providerId,
-                            displayName: currentUser.displayName ?? '',
-                          })
-                          .then((_) => console.log('delete user error logged'))
-                          .catch((_) => console.log('delete user error log failed'));
-                        setModalMessage(
-                          `${reason.message} \n. Please logout, login and try deleting your account again.`
-                        );
-                      }
-                      console.log('Error', reason);
-                    });
-                });
-              });
+                    .catch((error) => console.warn('Failed to log account deletion error:', error));
+                }
+                setModalMessage(
+                  `${message} Some vault data may already have been removed. Please logout, login and try deleting your account again.`
+                );
+              } else {
+                setModalMessage(`Account deletion failed. ${message}`);
+              }
+            }
           }}
           rejectCallbackFn={() => {
             setShowDeleteModal(false);

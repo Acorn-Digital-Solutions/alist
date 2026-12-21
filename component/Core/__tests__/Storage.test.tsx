@@ -1,5 +1,6 @@
 import {
   createUserSettings,
+  deleteVaultAccountData,
   deleteVaultItems,
   enableOfflinePersistence,
   filterVaultItems,
@@ -60,6 +61,43 @@ describe('Storage', () => {
     });
 
     await expect(getUserSettings('user123')).resolves.toEqual(settings);
+  });
+
+  it('deletes only the selected account data and local auto-lock preference', async () => {
+    await mockFirestore.collection('VaultItems').doc('vault-u1').set({ userId: 'u1' });
+    await mockFirestore.collection('VaultItems').doc('vault-u2').set({ userId: 'u2' });
+    await mockFirestore.collection('Items').doc('legacy-u1').set({ userId: 'u1' });
+    await mockFirestore.collection('Items').doc('legacy-u2').set({ userId: 'u2' });
+    await mockFirestore.collection('VaultProfiles').doc('u1').set({ userId: 'u1' });
+    await mockFirestore.collection('VaultProfiles').doc('u2').set({ userId: 'u2' });
+    await mockFirestore.collection('UserSettings').doc('u1').set({ userId: 'u1' });
+    await mockFirestore.collection('UserSettings').doc('u2').set({ userId: 'u2' });
+
+    await deleteVaultAccountData('u1');
+
+    await expect(
+      mockFirestore.collection('VaultItems').doc('vault-u1').get()
+    ).resolves.toMatchObject({
+      exists: false,
+    });
+    await expect(mockFirestore.collection('Items').doc('legacy-u1').get()).resolves.toMatchObject({
+      exists: false,
+    });
+    await expect(mockFirestore.collection('VaultProfiles').doc('u1').get()).resolves.toMatchObject({
+      exists: false,
+    });
+    await expect(mockFirestore.collection('UserSettings').doc('u1').get()).resolves.toMatchObject({
+      exists: false,
+    });
+    await expect(
+      mockFirestore.collection('VaultItems').doc('vault-u2').get()
+    ).resolves.toMatchObject({
+      exists: true,
+    });
+    await expect(mockFirestore.collection('VaultProfiles').doc('u2').get()).resolves.toMatchObject({
+      exists: true,
+    });
+    expect(AsyncStorage.removeItem).toHaveBeenCalledWith('alist:autoLockEnabled:u1');
   });
 
   it('returns existing user settings without overwriting them', async () => {

@@ -3,12 +3,19 @@ jest.mock('expo-clipboard', () => ({
   getStringAsync: jest.fn().mockResolvedValue(''),
 }));
 
+jest.mock('../Core/Storage', () => ({
+  ...jest.requireActual('../Core/Storage'),
+  deleteVaultAccountData: jest.fn().mockResolvedValue(undefined),
+}));
+
 import React from 'react';
 import { Text } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
+import auth from '@react-native-firebase/auth';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react-native';
 import LockScreen from '../LockScreen';
 import { VaultProvider, useVaultContext } from '../Core/VaultContext';
+import { deleteVaultAccountData } from '../Core/Storage';
 import {
   BiometricAdapter,
   SecureStoreAdapter,
@@ -336,6 +343,48 @@ describe('LockScreen', () => {
     });
     expect(screen.getByTestId('vault-status')).toHaveTextContent('locked');
     expect(screen.queryByText('Set a new master password')).toBeNull();
+  });
+
+  it('confirms account deletion from recovery and removes account data', async () => {
+    const currentUser = {
+      uid: 'u1',
+      getIdToken: jest.fn().mockResolvedValue('token'),
+      delete: jest.fn().mockResolvedValue(undefined),
+    };
+    const signOut = jest.fn().mockResolvedValue(undefined);
+    (auth as unknown as jest.Mock).mockReturnValueOnce({ currentUser, signOut });
+
+    const { store } = makeStore();
+    const unlocked = await unlockWithPassword(TEST_PASSWORD, 'u1', store, DEPS);
+    await enableRecoveryKey(unlocked.vaultKey, 'u1', store, DEPS);
+    renderLockScreen(store, { ...DEPS, secureStore: makeSecureStore() });
+    await waitFor(() => {
+      expect(screen.getByText('Unlock your vault')).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByTestId('forgot-password-button'));
+    await waitFor(() => {
+      expect(screen.getByTestId('delete-account-start-over-button')).toBeTruthy();
+    });
+    fireEvent.press(screen.getByTestId('delete-account-start-over-button'));
+    await waitFor(() => {
+      expect(screen.getByText(/permanently deletes your sign-in account/)).toBeTruthy();
+    });
+    expect(deleteVaultAccountData).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByText('No'));
+    expect(deleteVaultAccountData).not.toHaveBeenCalled();
+
+    fireEvent.press(screen.getByTestId('delete-account-start-over-button'));
+    await waitFor(() => {
+      expect(screen.getByText('Yes')).toBeTruthy();
+    });
+    fireEvent.press(screen.getByText('Yes'));
+    await waitFor(() => {
+      expect(deleteVaultAccountData).toHaveBeenCalledWith('u1');
+      expect(currentUser.delete).toHaveBeenCalled();
+      expect(signOut).toHaveBeenCalled();
+    });
+    expect(currentUser.getIdToken).toHaveBeenCalledWith(true);
   });
 
   it('returns to the password form when recovery is cancelled', async () => {
