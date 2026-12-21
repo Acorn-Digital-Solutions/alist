@@ -175,22 +175,51 @@ describe('LockScreen', () => {
     expect(screen.queryByTestId('biometric-unlock-button')).toBeNull();
   });
 
-  it('falls back to the password form when biometric authentication fails, prompting only once', async () => {
+  it('falls back to the password form and retries biometrics only on request', async () => {
     const { store } = makeStore();
     const secureStore = makeSecureStore();
     const biometric = makeBiometric();
-    const failing = makeBiometric({ authenticate: jest.fn(async () => false) });
+    let resolveAuthentication: (success: boolean) => void = () => {};
+    const failing = makeBiometric({
+      authenticate: jest.fn(
+        () =>
+          new Promise<boolean>((resolve) => {
+            resolveAuthentication = resolve;
+          })
+      ),
+    });
     const unlocked = await unlockWithPassword(TEST_PASSWORD, 'u1', store, DEPS);
     await enableBiometrics(unlocked.vaultKey, 'u1', store, { secureStore, biometric });
     renderLockScreen(store, { ...DEPS, secureStore, biometric: failing });
+    await waitFor(() => {
+      expect(screen.getByTestId('biometric-lock-screen')).toBeTruthy();
+    });
+    await waitFor(() => {
+      expect(failing.authenticate).toHaveBeenCalledTimes(1);
+    });
+    expect(screen.getByTestId('biometric-fingerprint-icon')).toBeTruthy();
+    expect(screen.getByTestId('biometric-progress-indicator')).toBeTruthy();
+    resolveAuthentication(false);
     await waitFor(() => {
       expect(screen.getByTestId('lock-error')).toHaveTextContent(/biometric/i);
     });
     expect(screen.getByTestId('vault-status')).toHaveTextContent('locked');
     expect(screen.getByTestId('master-password-input')).toBeTruthy();
-    await new Promise((resolve) => setTimeout(resolve, 100));
     expect(failing.authenticate).toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId('biometric-unlock-button')).toBeNull();
+
+    fireEvent.changeText(screen.getByTestId('master-password-input'), 'typed password');
+    fireEvent.press(screen.getByTestId('retry-biometric-button'));
+    await waitFor(() => {
+      expect(screen.getByTestId('biometric-lock-screen')).toBeTruthy();
+      expect(failing.authenticate).toHaveBeenCalledTimes(2);
+    });
+
+    resolveAuthentication(false);
+    await waitFor(() => {
+      expect(screen.getByTestId('master-password-input')).toBeTruthy();
+    });
+    expect(screen.getByTestId('master-password-input').props.value).toBe('');
   });
 
   it('toggles each password field visibility independently with its own eye icon', async () => {
