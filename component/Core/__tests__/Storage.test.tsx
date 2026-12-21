@@ -1,7 +1,6 @@
 import {
   createUserSettings,
   deleteVaultAccountData,
-  deleteVaultItems,
   enableOfflinePersistence,
   filterVaultItems,
   getUserSettings,
@@ -379,16 +378,6 @@ describe('Storage', () => {
       await removeVaultItem('u1', foreignId);
       await expect(getVaultItemDocument('u2', foreignId)).resolves.not.toBeNull();
       await removeVaultItem('u1', 'missing');
-    });
-
-    it('deleteVaultItems deletes only the caller’s items and counts them', async () => {
-      await saveVaultItem('u1', { name: 'a', value: '1' }, vaultKey);
-      await saveVaultItem('u1', { name: 'b', value: '2' }, vaultKey);
-      await saveVaultItem('u2', { name: 'c', value: '3' }, vaultKey);
-      expect(await deleteVaultItems('u1')).toBe(2);
-      expect(await getVaultItems('u1', vaultKey)).toEqual({ items: [], quarantined: [] });
-      expect((await getVaultItems('u2', vaultKey)).items).toHaveLength(1);
-      expect(await deleteVaultItems('u1')).toBe(0);
     });
 
     it('filterVaultItems searches decrypted names client-side', async () => {

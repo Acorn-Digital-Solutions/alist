@@ -507,23 +507,6 @@ export async function removeVaultItem(userId: string, itemId: string): Promise<v
   await getFirestoreClient().collection('VaultItems').doc(itemId).delete();
 }
 
-export async function deleteVaultItems(userId: string): Promise<number> {
-  const querySnapshot = await getFirestoreClient()
-    .collection('VaultItems')
-    .where('userId', '==', userId)
-    .get();
-  if (querySnapshot.empty) return 0;
-  const results = await Promise.all(
-    querySnapshot.docs.map((doc) =>
-      doc.ref
-        .delete()
-        .then(() => 1)
-        .catch(() => 0)
-    )
-  );
-  return results.reduce((a, b) => a + b, 0);
-}
-
 export async function deleteVaultAccountData(userId: string): Promise<void> {
   if (!userId) {
     throw new Error('deleteVaultAccountData requires userId');
